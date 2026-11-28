@@ -4,7 +4,7 @@ description: Use when the operator asks to review a GitLab merge request on gitl
 license: UNLICENSED
 metadata:
   author: Cristian
-  version: "0.4.1"
+  version: "0.4.2"
 ---
 
 # Syneto MR Review
@@ -33,7 +33,7 @@ asks for the security reviewer, which the fleet skill never lets you select your
 |---|---|---|---|
 | 1 | Set up the run, choose the lenses | `~/.cache/mr-review/<repo>-<iid>/`, `lenses.md` | — |
 | 2 | Review fleet: the lenses chosen at stage 1, in parallel | `ledger-NN-*.md` | — |
-| 2b | Reviewer passes, when the MR adds 2000 lines or more: three in a row | `ledger-09-reviewer-pP.md`, `verdict-pP-N.md` | — |
+| 2b | Reviewer passes, when `reviewer-passes.md` says they run: three in a row | `ledger-09-reviewer-pP.md`, `verdict-pP-N.md` | — |
 | 3 | Synthesize, then verify every Critical and Important yourself | `ledger-synthesized.md` | — |
 | 4 | Present the ledger | — | **his picks** |
 | 5 | Post the picked findings as review notes | `notes/`, `posted.json` | — |
@@ -46,8 +46,8 @@ The scripts live in `scripts/` beside this file. Run them as `python3 -B` by abs
 and the ledgers carry the review, and `posted.json` says what is live. In stage 2, dispatch
 only the lenses `lenses.md` lists as running that have no ledger. In stage 2b, resume at the first
 pass without a ledger; for a pass whose ledger exists, dispatch only the checkers whose verdict
-file is missing. With no `lenses.md` or no `reviewer-passes.md`, ask the stage 1 question
-before dispatching anything.
+file is missing. With no `lenses.md`, ask the stage 1 question before dispatching anything;
+with no `reviewer-passes.md`, settle it from the MR's size and tell him.
 
 ### 1. Set up
 
@@ -87,12 +87,11 @@ yes.
 **The reviewer passes (stage 2b) follow the MR's size.** The last line of that `--stat` gives
 the added lines: under 2000 the review gets no passes, at 2000 or more it gets all three. In
 his past reviews they found something worth posting almost only on the largest MRs. This is
-not a question: state the outcome with the line count, and run the other one only when he
-says so.
+not a question, and his word overrules it either way.
 
 Ask once, in one message: the recommended lens set with the reason for each drop, the
 security lens, the spec when setup found no ticket key, and the `/add-dir` request when there
-is one, and state the reviewer passes' outcome there. He may add or drop any lens, and his
+is one, and state the reviewer passes' outcome there, with the line count. He may add or drop any lens, and his
 answer is the set. Write it to `<run>/lenses.md`, one line per lens (runs, or does not run
 and why), with lens 07's sections and his answer on lens 10, and write the passes outcome,
 with the line count or his word, to `<run>/reviewer-passes.md`.
