@@ -144,7 +144,7 @@ YOUR LENS: TICKET CONFORMANCE, MIGRATIONS, AND API CONTRACT.
 
 ## 09 · Reviewer passes — `{REVIEWER_AGENT}`, NN `09`, SLUG `reviewer-p{P}`, PREFIX `R{P}`
 
-Only when he asked for them (stage 2b). `{P}` is the pass, 1 to 3. Pass the common preamble,
+Only when the review gets them (stage 2b). `{P}` is the pass, 1 to 3. Pass the common preamble,
 then:
 
 ```

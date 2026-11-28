@@ -4,7 +4,7 @@ description: Use when the operator asks to review a GitLab merge request on gitl
 license: UNLICENSED
 metadata:
   author: Cristian
-  version: "0.4.0"
+  version: "0.4.1"
 ---
 
 # Syneto MR Review
@@ -33,7 +33,7 @@ asks for the security reviewer, which the fleet skill never lets you select your
 |---|---|---|---|
 | 1 | Set up the run, choose the lenses | `~/.cache/mr-review/<repo>-<iid>/`, `lenses.md` | — |
 | 2 | Review fleet: the lenses chosen at stage 1, in parallel | `ledger-NN-*.md` | — |
-| 2b | Reviewer passes, when he asked for them at stage 1: three in a row | `ledger-09-reviewer-pP.md`, `verdict-pP-N.md` | — |
+| 2b | Reviewer passes, when the MR adds 2000 lines or more: three in a row | `ledger-09-reviewer-pP.md`, `verdict-pP-N.md` | — |
 | 3 | Synthesize, then verify every Critical and Important yourself | `ledger-synthesized.md` | — |
 | 4 | Present the ledger | — | **his picks** |
 | 5 | Post the picked findings as review notes | `notes/`, `posted.json` | — |
@@ -84,11 +84,18 @@ changed endpoints, authorization checks, queries built from input, file paths, s
 deserialization) or that the diff has none of these, and ask. Your recommendation is not his
 yes.
 
+**The reviewer passes (stage 2b) follow the MR's size.** The last line of that `--stat` gives
+the added lines: under 2000 the review gets no passes, at 2000 or more it gets all three. In
+his past reviews they found something worth posting almost only on the largest MRs. This is
+not a question: state the outcome with the line count, and run the other one only when he
+says so.
+
 Ask once, in one message: the recommended lens set with the reason for each drop, the
-security lens, whether this review gets the reviewer passes (stage 2b), the spec when setup
-found no ticket key, and the `/add-dir` request when there is one. He may add or drop any lens, and his answer is the set. Write it to
-`<run>/lenses.md`, one line per lens (runs, or does not run and why), with lens 07's sections
-and his answer on lens 10, and write the passes answer to `<run>/reviewer-passes.md`.
+security lens, the spec when setup found no ticket key, and the `/add-dir` request when there
+is one, and state the reviewer passes' outcome there. He may add or drop any lens, and his
+answer is the set. Write it to `<run>/lenses.md`, one line per lens (runs, or does not run
+and why), with lens 07's sections and his answer on lens 10, and write the passes outcome,
+with the line count or his word, to `<run>/reviewer-passes.md`.
 
 Materialize the ticket into `<run>/ticket.md`, verbatim, with the Atlassian MCP's
 `getJiraIssue` (summary, description, comments, subtasks, links, as markdown). The server's
@@ -113,7 +120,7 @@ the briefs say so, and so does everything you present.
 
 ### 2b. Reviewer passes
 
-Only when he asked for them. Once every dispatched lens has its ledger, run three passes in a row, P = 1,
+Only when `reviewer-passes.md` says they run. Once every dispatched lens has its ledger, run three passes in a row, P = 1,
 2, 3, each with the pass and checker briefs in `references/lens-briefs.md`. A pass is one
 `{REVIEWER_AGENT}` hunting only what no earlier ledger or pass names; then one checker per
 finding of that pass, all in one message, `model: "haiku"`, effort `max`. The next pass starts
@@ -122,7 +129,7 @@ once every checker of the previous one has written its verdict.
 ### 3. Synthesize and verify
 
 Once every dispatched lens has its ledger, and the three reviewer passes with their verdicts
-when he asked for them, dispatch the synthesizer brief. Then read the cited lines of
+when they run, dispatch the synthesizer brief. Then read the cited lines of
 every Critical and Important finding yourself: the fleet is cheap, and a false positive posted
 on a colleague's MR costs him credibility.
 
