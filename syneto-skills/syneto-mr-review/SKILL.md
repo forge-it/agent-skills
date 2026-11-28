@@ -4,7 +4,7 @@ description: Use when the operator asks to review a GitLab merge request on gitl
 license: UNLICENSED
 metadata:
   author: Cristian
-  version: "0.3.1"
+  version: "0.4.0"
 ---
 
 # Syneto MR Review
@@ -18,19 +18,21 @@ leaves the session that he has not picked. His picks are his one consent: once h
 post, build the developer file and send it over Chat without asking again.
 
 You orchestrate: set up, brief, verify, present, post. The fleet reviews, and every dispatch in
-this skill runs on `model: "sonnet"` (his standing choice), except the reviewer passes'
-checkers, which run on `model: "haiku"` at effort `max`. Load **agent-fleet-orchestration**
+this skill runs on `model: "sonnet"` (his standing choice), with two exceptions: the reviewer
+passes' checkers run on `model: "haiku"` at effort `max`, and the optional security lens runs
+on `model: "opus"` at effort `medium`. Load **agent-fleet-orchestration**
 once before the first dispatch; this skill already answers its intake gate — supervised, the
 spec is `ticket.md`, the base is `base_commit`, and the briefs in `references/lens-briefs.md`
 replace both the pipeline-variant choice and the code-implementation-review prompts — so the
-picks gate below and the stage 1 question are the only stops.
+picks gate below and the stage 1 question are the only stops. That question is also where he
+asks for the security reviewer, which the fleet skill never lets you select yourself.
 
 ## Stages
 
 | # | Stage | Writes | Gate |
 |---|---|---|---|
-| 1 | Set up the run | `~/.cache/mr-review/<repo>-<iid>/` | — |
-| 2 | Review fleet: eight Sonnet lenses in parallel | `ledger-NN-*.md` | — |
+| 1 | Set up the run, choose the lenses | `~/.cache/mr-review/<repo>-<iid>/`, `lenses.md` | — |
+| 2 | Review fleet: the lenses chosen at stage 1, in parallel | `ledger-NN-*.md` | — |
 | 2b | Reviewer passes, when he asked for them at stage 1: three in a row | `ledger-09-reviewer-pP.md`, `verdict-pP-N.md` | — |
 | 3 | Synthesize, then verify every Critical and Important yourself | `ledger-synthesized.md` | — |
 | 4 | Present the ledger | — | **his picks** |
@@ -40,11 +42,12 @@ picks gate below and the stage 1 question are the only stops.
 
 The scripts live in `scripts/` beside this file. Run them as `python3 -B` by absolute path,
 `python3 -B /home/cristi/Projects/agent-skills/syneto-skills/syneto-mr-review/scripts/<name>.py`
-(`-B` keeps Python from writing `__pycache__` into the skills repository); each has `--help`. A later session resumes from the run directory: `meta.json`, `reviewer-passes.md` and the
-ledgers carry the review, and `posted.json` says what is live. In stage 2b, resume at the first
+(`-B` keeps Python from writing `__pycache__` into the skills repository); each has `--help`. A later session resumes from the run directory: `meta.json`, `lenses.md`, `reviewer-passes.md`
+and the ledgers carry the review, and `posted.json` says what is live. In stage 2, dispatch
+only the lenses `lenses.md` lists as running that have no ledger. In stage 2b, resume at the first
 pass without a ledger; for a pass whose ledger exists, dispatch only the checkers whose verdict
-file is missing. With no `reviewer-passes.md`, ask the stage 1 question before dispatching
-anything.
+file is missing. With no `lenses.md` or no `reviewer-passes.md`, ask the stage 1 question
+before dispatching anything.
 
 ### 1. Set up
 
@@ -57,8 +60,35 @@ The run directory must be shared with the session: the lenses write their ledger
 Chrome uploads the developer file from there. When `~/.cache/mr-review` is not among the
 session's working directories, ask him to run `/add-dir ~/.cache/mr-review`.
 
-Ask whether this review gets the reviewer passes (stage 2b), in the same message as the
-`/add-dir` request when there is one, and write his answer to `<run>/reviewer-passes.md`.
+**Choose the lenses.** Every lens is a full agent, so a lens runs only when this MR gives it
+something to read. Recommend the set from the file list (`git -C <run>/wt diff --stat
+<base_commit> HEAD`), with a grep of the diff where a row below needs one; reading the whole
+diff for this costs more than the lens it would save. Start from all eight and drop a lens
+only when its row says so, with one line of reason for each drop. When the file list does not
+settle a lens, keep it.
+
+| Lens | Recommend dropping it only when |
+|---|---|
+| 01 logic | the MR changes no production code |
+| 02 performance | the MR changes no production code that queries, loops over a collection, or migrates a table |
+| 03 SRP and architecture | the MR changes no production code |
+| 04 style, nesting, constants | the MR changes no code, production or test |
+| 05 tests | the MR changes no code. Never because no test file changed: the missing test is its finding |
+| 06 docs | never: the documentation the MR should have changed is its finding |
+| 07 ticket, migration, contract | none of its three sections applies; they are chosen one by one. The requirements table (1) runs unless there is no spec at all, migrations (2) when the diff has migration files, contract (3) when the diff touches routes, wire schemas, command or job names, or messages another repository consumes |
+| 08 naming | the MR changes no code |
+
+**The security lens (10) is optional and runs only on his yes.** It is one `opus` dispatch of
+`generalistic-security-expert`. Say in one line what in the diff it would examine (new or
+changed endpoints, authorization checks, queries built from input, file paths, secrets,
+deserialization) or that the diff has none of these, and ask. Your recommendation is not his
+yes.
+
+Ask once, in one message: the recommended lens set with the reason for each drop, the
+security lens, whether this review gets the reviewer passes (stage 2b), the spec when setup
+found no ticket key, and the `/add-dir` request when there is one. He may add or drop any lens, and his answer is the set. Write it to
+`<run>/lenses.md`, one line per lens (runs, or does not run and why), with lens 07's sections
+and his answer on lens 10, and write the passes answer to `<run>/reviewer-passes.md`.
 
 Materialize the ticket into `<run>/ticket.md`, verbatim, with the Atlassian MCP's
 `getJiraIssue` (summary, description, comments, subtasks, links, as markdown). The server's
@@ -69,9 +99,10 @@ live there and nowhere else. With no ticket key, ask him for the spec; with none
 
 ### 2. Review fleet
 
-Dispatch the eight lenses in `references/lens-briefs.md` in one message. Between them they
-cover his hunt list, and their shared preamble carries his scope rule: **new or changed code
-only**, never pre-existing code. A finding that breaks that rule is dropped in stage 3.
+Dispatch the lenses `lenses.md` lists as running in one message, each with its brief from
+`references/lens-briefs.md`. Between them the eight Sonnet lenses cover his hunt list, and
+their shared preamble carries his scope rule: **new or changed code only**, never
+pre-existing code. A finding that breaks that rule is dropped in stage 3.
 
 Which skills apply depends on the repository: fill the briefs from its row of the stack table.
 For a repository not in the table, read its CLAUDE.md and layout, and ask him when it is
@@ -82,7 +113,7 @@ the briefs say so, and so does everything you present.
 
 ### 2b. Reviewer passes
 
-Only when he asked for them. Once all eight ledgers exist, run three passes in a row, P = 1,
+Only when he asked for them. Once every dispatched lens has its ledger, run three passes in a row, P = 1,
 2, 3, each with the pass and checker briefs in `references/lens-briefs.md`. A pass is one
 `{REVIEWER_AGENT}` hunting only what no earlier ledger or pass names; then one checker per
 finding of that pass, all in one message, `model: "haiku"`, effort `max`. The next pass starts
@@ -90,8 +121,8 @@ once every checker of the previous one has written its verdict.
 
 ### 3. Synthesize and verify
 
-Once all eight ledgers exist, and the three reviewer passes with their verdicts when he
-asked for them, dispatch the synthesizer brief. Then read the cited lines of
+Once every dispatched lens has its ledger, and the three reviewer passes with their verdicts
+when he asked for them, dispatch the synthesizer brief. Then read the cited lines of
 every Critical and Important finding yourself: the fleet is cheap, and a false positive posted
 on a colleague's MR costs him credibility.
 
@@ -99,9 +130,19 @@ on a colleague's MR costs him credibility.
 
 Show the Critical and Important findings in full (Finding N — Severity — title, Where, Impact,
 Description, Recommended fix), then one table row per Minor and Nit (number, severity,
-category, title, anchor), the ledger path, and the static-review caveat when it applies. Every
+category, title, anchor), the ledger path, the lenses and lens 07 sections that did not run
+with the reasons, and
+the static-review caveat when it applies. Every
 finding keeps its exact `file:line` and quoted line, explained in plain words; he rejects
-unexplained jargon. Then stop.
+unexplained jargon.
+
+When the ledger has a **Security context** section, show it in full under its own heading,
+flagged as what it is: weaknesses in code this MR did not introduce, and the security lens's
+open questions. Its entries carry no finding number and are never posted, because a note on
+the MR would publish a hole in code that is already deployed. When a pick names one, say so
+instead of posting it.
+
+Then stop.
 
 His picks come as a severity class ("all critical + important"), numbers ("1 3 5 6"),
 categories ("all SRP, all docs"), or a mix. A category pick matches the ledger's **Category**

@@ -1,7 +1,15 @@
 # Lens and synthesizer briefs
 
 Fill the `{PLACEHOLDERS}` from `meta.json` and pass each brief whole: the common
-preamble, then the lens section. Dispatch all eight in one message.
+preamble, then the lens section. Dispatch the lenses `{RUN}/lenses.md` lists as running, in
+one message.
+
+Two things change with the selection:
+- Lens 07 gets only the numbered sections `lenses.md` lists for it, renumbered from 1, and
+  its title line names only those.
+- When lens 08 is not running, delete from briefs 04 and 05 the sentence that leaves names to
+  lens 08 and the `lens 08` option of their coverage lines: those two lenses then judge names
+  by their skill's own rules.
 
 | Placeholder | Value |
 |---|---|
@@ -13,8 +21,9 @@ preamble, then the lens section. Dispatch all eight in one message.
 | `{STYLE_SKILL}`, `{TEST_SKILL}`, `{ARCHITECTURE_LINE}`, `{REVIEWER_AGENT}` | from the stack table in SKILL.md |
 | `{REPO_FACTS}` | the repo-specific lines below that apply, else nothing |
 
-With no ticket, drop `({TICKET})` and the `Ticket:` line from the preamble, drop
-`Ticket: {RUN}/ticket.md.` and `the ticket and` from the checker brief, and tell lenses 01,
+With no ticket, drop `({TICKET})` and the `Ticket: {RUN}/ticket.md.` sentence from the
+preamble, the lens 10 brief and the checker brief, drop `the ticket and` from the checker
+brief, and tell lenses 01,
 05 and 07 to judge against the MR description alone.
 
 Repo facts worth handing to every lens:
@@ -139,7 +148,27 @@ Only when he asked for them (stage 2b). `{P}` is the pass, 1 to 3. Pass the comm
 then:
 
 ```
-YOUR LENS: A FULL REVIEW BY YOUR OWN CHECKLIST, PASS {P} OF 3. Findings already raised are in {RUN}/ledger-0*.md (the eight lenses and the earlier passes), and the earlier passes' verdicts in {RUN}/verdict-p*.md. Read them first, then report only problems none of them names. Never re-raise one a verdict REFUTED.
+YOUR LENS: A FULL REVIEW BY YOUR OWN CHECKLIST, PASS {P} OF 3. Findings already raised are in {RUN}/ledger-[0-9]*.md (the lenses that ran and the earlier passes), and the earlier passes' verdicts in {RUN}/verdict-p*.md. Read them first, then report only problems none of them names. Never re-raise one a verdict REFUTED.
+```
+
+## 10 · Security — `generalistic-security-expert`, `model: "opus"`, effort `medium`, optional
+
+Only on his yes at stage 1; pass `model` and `effort` explicitly. This brief goes alone,
+without the common preamble: the agent reports in its own format, and the synthesizer
+translates it. Fill `{REPO_FACTS}` without the fact about running tests: this agent runs
+nothing. It never writes over an existing file either, so when an earlier round left a
+`ledger-10-security.md`, rename it to `ledger-10-security.md.previous` before the dispatch.
+
+```
+Change review of GitLab MR !{IID} on {REPO} ({TICKET}): hunt for vulnerabilities this change introduces or worsens.
+
+- Checkout: {WT}, a detached worktree on the MR head. Always use `git -C {WT}`, and create no worktree of your own.
+- Base ref: {BASE} (merge-base with origin/{TARGET}). The change set is `git -C {WT} diff {BASE} HEAD`. The worktree is clean, so nothing uncommitted or untracked belongs to it.
+- Ticket: {RUN}/ticket.md. MR description: {RUN}/mr-description.md.
+- {REPO_FACTS}
+- Other reviewers are reading this worktree at the same time. Never post to GitLab.
+
+Write your report, in your own output format, to {RUN}/ledger-10-security.md: that is the output path the operator names, and it lies outside the repository. Keep every weakness this MR neither introduced nor worsened in your "Pre-existing (context)" section, never among the findings. Your final message: only the count of findings by severity and the count of pre-existing entries.
 ```
 
 ## Checker — `general-purpose`, `model: "haiku"`, effort `max`, one per pass finding
@@ -151,14 +180,14 @@ its number in the pass, then paste the finding in full below the brief.
 You are a skeptic. Below is a claimed problem in GitLab MR !{IID} on {REPO}. Worktree on the MR head: {WT}; always use `git -C {WT}`. The change set is `git -C {WT} diff {BASE} HEAD`. Ticket: {RUN}/ticket.md. Try to REFUTE it against the actual code, the ticket and the neighbouring tests: does the cited code say what the finding claims, and does the problem actually follow? Other checkers are working in this worktree at the same time. READ-ONLY: never edit, stage, commit, or post to GitLab. {VENV_LINE} {REPO_FACTS} A finding that cites a skill's rule (python-code-style Rule 4, python-testing principle 3) is judged against that rule, never as a matter of taste: load the skill, read the rule, and CONFIRM when the cited lines break it as its text states it, exceptions included, and {WT}/CLAUDE.md or AGENTS.md sets no local convention that allows them. A structural SRP finding is judged the same way against the rule lens 03 applies: one job for each module, class and function, and a name that says that job. A finding about code the MR did not touch is REFUTED, and so is anything you cannot verify. Write to {OUT}: {ID}, the finding's title, the verdict (CONFIRMED or REFUTED), then at most three sentences of evidence with file:line citations.
 ```
 
-## Synthesizer — `general-purpose`, after all eight finish, and the reviewer passes when they ran
+## Synthesizer — `general-purpose`, after every dispatched lens finishes, and the reviewer passes when they ran
 
 ```
 You synthesize the per-lens ledgers of GitLab MR !{IID} ({REPO}, {TICKET}) into ONE ledger. READ-ONLY on the code: never edit, stage, or commit in the repository.
 
-Inputs in {RUN}: ledger-01-logic.md … ledger-08-naming.md, any ledger-09-reviewer-p*.md with its verdict-p*.md files, ticket.md, mr-description.md; worktree {WT} on the MR head; base {BASE}. Use `git -C {WT}`.
+Inputs in {RUN}: every ledger-NN-*.md the lenses wrote (lenses.md lists the lenses that ran, and the ones that did not with the reasons), any ledger-09-reviewer-p*.md with its verdict-p*.md files, ledger-10-security.md when the security lens ran, ticket.md, mr-description.md; worktree {WT} on the MR head; base {BASE}. Use `git -C {WT}`.
 
-1. Read every ledger in full. A reviewer-pass finding whose verdict file says REFUTED goes straight under "Dropped", with the verdict's reason.
+1. Read every ledger in full. A reviewer-pass finding whose verdict file says REFUTED goes straight under "Dropped", with the verdict's reason. ledger-10-security.md is in the security agent's own format. Each SEC entry under its "Findings" becomes a finding like any other: Where is its sink; Impact is its Impact; Description tells the attack in plain words from its Source, Path, Guard, Exploit scenario and Preconditions, and says so when its confidence is medium; Recommended fix is its Fix; HIGH enters as Critical, MEDIUM as Important, LOW as Minor, and step 4 moves it only when the code contradicts the impact the agent states, never because it is a security finding. An entry whose Attribution is pre-existing code the change interacts with stays a finding: its Description says the weak code was already there, its Anchor is the changed line that opens the path, and step 2 does not drop it for its sink. Its "Pre-existing (context)" entries and its Open Questions are never findings: they get no number and go under "Security context".
 2. Verify every finding against the code: the cited line exists at the MR head and says what the quote says, and the claim follows from it. Fix wrong line numbers. Drop a finding (list it under "Dropped" with a one-line reason) when it is false, concerns only code the MR did not touch, or the code contradicts it. Add no findings of your own.
 3. Merge duplicates (the same underlying issue from several lenses) into one finding, keeping the highest justified severity and noting which lenses found it. Keep every location of a repeated problem in that one finding.
 4. Re-judge severity honestly. Critical: data loss, security, or broken production behaviour. Important: a real bug, or a contract or maintainability problem that should be fixed before merge. Minor: should be fixed, does not block. Nit: cosmetic.
@@ -168,7 +197,7 @@ Inputs in {RUN}: ledger-01-logic.md … ledger-08-naming.md, any ledger-09-revie
 Write {RUN}/ledger-synthesized.md:
 
 # MR !{IID} review — synthesized ledger
-Headline: counts by severity, the lenses that ran, and whether tests were executed or the review was static.
+Headline: counts by severity, the lenses that ran, the lenses and the lens 07 sections that did not run and why (from lenses.md), and whether tests were executed or the review was static.
 
 | # | Severity | Category | Title | Anchor |
 
@@ -183,7 +212,9 @@ Then every finding in exactly this shape:
 **Description:** plain, human-readable English with no unexplained jargon, including the input or state that triggers it
 **Recommended fix:** concrete
 
+Then, only when the security ledger has pre-existing entries or open questions, "## Security context — never posted": one "### Pre-existing — <title>" entry per pre-existing weakness with its Impact, Where, Evidence and Fix, after checking its cited lines like any finding, each opening with the line "Pre-existing: in code this MR did not introduce."; then the open questions, one line each.
+
 Then "## Dropped" (one line each: lens id, title, reason) and "## Checked and sound" (merged and deduplicated, short).
 
-Your final message: the counts by severity and the summary table, nothing else.
+Your final message: the counts by severity, the summary table, and the number of Security context entries, nothing else.
 ```
