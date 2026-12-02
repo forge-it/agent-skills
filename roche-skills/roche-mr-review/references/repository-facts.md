@@ -2,7 +2,7 @@
 
 One entry per Roche repository the review has met: its stack (a row of SKILL.md's stack
 table), its gate, its structure document, and the facts every lens gets. Facts as of
-2026-10-16. When a line disagrees with the repository, the repository wins: fix this file in
+2026-11-05. When a line disagrees with the repository, the repository wins: fix this file in
 the same session. For a repository with no entry, read its CLAUDE.md, README, justfile and
 layout, propose an entry to him, and add it once he agrees.
 

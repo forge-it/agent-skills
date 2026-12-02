@@ -19,7 +19,13 @@ SECTION_HEADER_PATTERN = re.compile(r"^## ", re.MULTILINE)
 FINDING_REFERENCE_PATTERN = re.compile(r"\b(finding) (\d+)\b", re.IGNORECASE)
 UNLISTED_REFERENCE_PARENTHETICAL_PATTERN = re.compile(r"\s*\((?:see |also )?finding (\d+)\)", re.IGNORECASE)
 PLURAL_REFERENCE_PATTERN = re.compile(r"\bfindings \d+", re.IGNORECASE)
-INTERNAL_FIELD_PREFIXES = ("**Anchor:**", "**Found by:**", "**Declined earlier:**", "**Uncertain:**")
+INTERNAL_FIELD_PREFIXES = (
+    "**Anchor:**",
+    "**Found by:**",
+    "**Declined earlier:**",
+    "**Uncertain:**",
+    "**Pre-existing weakness:**",
+)
 TRAILING_RULE = "---"
 
 
@@ -63,9 +69,9 @@ def main():
     reference_warnings = []
     count = len(picked_ledger_numbers)
     introduction = (
-        "This finding is worth fixing before merge. It is also posted as a review note on the MR,"
+        "This is the finding picked from the review. It is also posted as a review note on the MR,"
         if count == 1
-        else f"These {count} findings are worth fixing before merge. Each one is also posted as a review note on the MR,"
+        else f"These are the {count} findings picked from the review. Each one is also posted as a review note on the MR,"
     )
     sections = [
         f"# Review of !{review_run.merge_request_iid} — {review_run.title}",
