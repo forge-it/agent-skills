@@ -4,7 +4,7 @@ description: Use when the operator asks to review a GitLab merge request on code
 license: UNLICENSED
 metadata:
   author: Cristian
-  version: "0.3.1"
+  version: "0.4.0"
 ---
 
 # Roche MR Review
@@ -20,17 +20,19 @@ You orchestrate: set up, run the gate, brief, verify, present, post. Load
 **agent-fleet-orchestration** once before the first dispatch. This skill already answers its
 intake gate: supervised, the spec is `ticket.md`, the base is `base_commit`, and the briefs
 in `references/lens-briefs.md` replace both the pipeline-variant choice and the
-code-implementation-review prompts. So the two gates below, his picks and his satisfaction
-with the notes, are the only stops.
+code-implementation-review prompts. So the stage 1 question and the two gates below, his
+picks and his satisfaction with the notes, are the only stops. That question is also where he
+asks for the security reviewer, which the fleet skill never lets you select yourself.
 
 **Models.** His global instructions set them, and they win over any skill or agent
 definition. Pass `model` and `effort` explicitly on every dispatch:
 
 | Role | Model and effort |
 |---|---|
-| The lenses, the synthesizer | `sonnet` at `medium` |
+| The lenses, the reviewer passes (stage 3b), the synthesizer | `sonnet` at `medium` |
 | Lens 10, the solution verdict (optional) | `opus` at `medium` |
-| Refuters (stage 4) | `haiku` at `max`, always |
+| Lens 11, the security lens (optional) | `opus` at `medium` |
+| Reviewer-pass checkers (stage 3b), refuters (stage 4) | `haiku` at `max`, always |
 
 A model or effort he asks for on this review wins over these. Record it in `meta-notes.md`
 in the run directory.
@@ -39,9 +41,10 @@ in the run directory.
 
 | # | Stage | Writes | Gate |
 |---|---|---|---|
-| 1 | Set up the run | `~/.cache/roche-mr-review/<repo>-<iid>/` | — |
+| 1 | Set up the run, choose the lenses | `~/.cache/roche-mr-review/<repo>-<iid>/`, `lenses.md`, `reviewer-passes.md` | **his lens choice** |
 | 2 | Run the repository's gate on the MR head | `gate.md` | — |
-| 3 | Review fleet: eight lenses in parallel, nine on a Rust stack; the solution verdict as a tenth when he says yes | `ledger-NN-*.md`, `solution-verdict.md` | **his yes or no on the verdict** |
+| 3 | Review fleet: the lenses chosen at stage 1, in parallel | `ledger-NN-*.md`, `solution-verdict.md` | — |
+| 3b | Reviewer passes, when `reviewer-passes.md` says they run: three in a row | `ledger-12-reviewer-pP.md`, `verdict-pP-N.md` | — |
 | 4 | Synthesize, refute every Critical and Important, verify the survivors yourself | `ledger-synthesized.md`, `refute-K.md` | — |
 | 5 | Present the ledger | — | **his picks** |
 | 6 | Post the picked findings as review notes | `notes/`, `posted.json` | — |
@@ -52,8 +55,14 @@ The scripts live in `scripts/` beside this file. They need Python 3.11 or later,
 Mac's `/usr/bin/python3` is 3.9, so run them as
 `uv run -q --no-project --python 3.13 python -B ~/src/agent-skills/roche-skills/roche-mr-review/scripts/<name>.py`
 (`-B` keeps Python from writing `__pycache__` into the skills repository). Each has `--help`.
-A later session resumes from the run directory: `meta.json`, `meta-notes.md`, `gate.md`, the
-ledgers (with their *Uncertain* lines), `solution-verdict.md` and `refute-*.md` carry the review, and `posted.json` says what is live.
+A later session resumes from the run directory: `meta.json`, `meta-notes.md`, `lenses.md`,
+`reviewer-passes.md`, `gate.md`, the ledgers (with their *Uncertain* lines), `verdict-*.md`,
+`solution-verdict.md` and `refute-*.md` carry the review, and `posted.json` says what is live.
+In stage 3, dispatch only the lenses `lenses.md` lists as running that have no ledger (for the
+solution verdict, no `solution-verdict.md`). In stage 3b, resume at the first pass without a
+ledger; for a pass whose ledger exists, dispatch only the checkers whose verdict file is
+missing. With no `lenses.md`, ask the stage 1 question before dispatching anything; with no
+`reviewer-passes.md`, settle it from the MR's size and tell him.
 
 Every repository has an entry in `references/repository-facts.md`: its stack, its gate, its
 structure document and its traps. For a repository with no entry, read its CLAUDE.md,
@@ -73,8 +82,11 @@ belong to the spec. Pass `--ticket <KEY>` when none carries it.
 
 **A later round.** Rerun `setup_review.py` after the author pushes: it moves the worktree to
 the new head and keeps `notes/` and `posted.json`. Reviewing the new head is a new round in
-the same run directory. Before its gate, move `gate.md`, `ledger-*.md`, `solution-verdict.md`, `refute-*.md` and
-`review-mr-<iid>.md` into `<run>/round-<N>/`, where N counts the rounds already done. Fill
+the same run directory. Before its gate, move `gate.md`, `lenses.md`, `reviewer-passes.md`,
+`ledger-*.md`, `verdict-*.md`, `solution-verdict.md`, `refute-*.md` and `review-mr-<iid>.md`
+into `<run>/round-<N>/`, where N counts the rounds already done, and choose the lenses again
+from the new head's diff (the stage 1 question): the push may have changed what the MR
+touches, and the solution verdict graded the old head. Fill
 the synthesizer's `{FIRST}` with one more than the highest finding number in `posted.json` or `notes/`, compared as numbers, so no new finding takes a posted
 finding's number and `post_notes.py` never updates a live note with a new finding's text.
 Materialize the ticket again (the stage-1 steps below), overwriting `ticket.md`: comments
@@ -98,6 +110,52 @@ description: open questions and design decisions often live there and nowhere el
 ticket key, ask him for the spec. With none at all, lens 07 judges contract and migration
 only, and the ledger says so.
 
+**Choose the lenses.** Every lens is a full agent, so a lens runs only when this MR gives it
+something to read. Recommend the set from the file list (`git -C <run>/wt diff --stat
+<base_commit> HEAD`), with a grep of the diff where a row below needs one; reading the whole
+diff for this costs more than the lens it would save. Start from 01 to 08, plus 09 when the
+stack row says so, and drop a lens only when its row says so, with one line of reason for each
+drop. When the file list does not settle a lens, keep it.
+
+| Lens | Recommend dropping it only when |
+|---|---|
+| 01 logic | the MR changes no production code |
+| 02 performance | the MR changes no production code that loops over a collection, queries, allocates, takes a lock, does I/O or async work, or migrates persisted state |
+| 03 SRP and architecture | the MR changes no production code |
+| 04 style, naming, constants | the MR changes no code, production or test |
+| 05 tests | the MR changes no code. Never because no test file changed: the missing test is its finding |
+| 06 docs | never: the documentation the MR should have changed is its finding |
+| 07 ticket, migration, contract | none of its three sections applies; they are chosen one by one. The requirements table (1) runs unless there is no spec at all, migrations (2) when the diff changes persisted state (database schema, on-disk files, caches, config formats), contract (3) when the diff touches proto files or RPCs, wire keys, CLI flags, socket paths, environment variables, job types, or anything another repository consumes |
+| 08 safety and security | the MR changes no production code and no dependency manifest or lock file |
+| 09 Rust idioms | the stack row says no, or the MR changes no Rust code |
+
+**The security lens (11) is optional and runs only on his yes.** It is one `opus` dispatch of
+`generalistic-security-expert`, a deeper hunt than lens 08's: it traces attacker-controlled
+input to the operations it reaches and challenges every candidate before reporting it. Say in
+one line what in the diff it would examine (new or changed gRPC handlers or socket endpoints,
+peer and privilege checks, input from the network, files or other processes, file paths,
+`unsafe` and FFI, signature checks, secrets, deserialization) or that the diff has none of
+these, and ask. Your recommendation is not his yes.
+
+**The solution verdict (lens 10) is optional and runs only on his yes.** It judges whether
+the MR's approach as a whole is the best way to do what the ticket asks. It files no findings:
+it grades the solution 1 to 5 (5 perfect, 4 excellent, 3 good, 2 acceptable, 1 bad) and lists
+optional improvements. Ask whether to run it, saying it costs one `opus` dispatch.
+
+**The reviewer passes (stage 3b) follow the MR's size.** The last line of that `--stat` gives
+the added lines: under 2000 the review gets no passes, at 2000 or more it gets all three. In
+his past Syneto reviews they found something worth posting almost only on the largest MRs. This is
+not a question, and his word overrules it either way.
+
+Ask once, in one AskUserQuestion call: the recommended lens set with the reason for each drop
+(options: the recommended set, all lenses; he may type his own), the security lens, the
+solution verdict, and the spec when setup found no ticket key. The dialog may be all he sees,
+so state the reviewer passes' outcome, with the line count, and the `/add-dir` request when
+there is one in the lens question's text. He may add or drop any lens, and his answer is the
+set. Write it to `<run>/lenses.md`, one line per lens (runs, or does not run and why), with
+lens 07's sections and his answers on lenses 10 and 11, and write the passes outcome, with the
+line count or his word, to `<run>/reviewer-passes.md`.
+
 ### 2. Gate
 
 Run the gate that the repository's entry in `references/repository-facts.md` names, once,
@@ -117,35 +175,44 @@ in `gate.md`: the review is static, and everything you present says so.
 
 ### 3. Review fleet
 
-Dispatch the lenses in `references/lens-briefs.md` in one message: 01 to 08 always, plus 09
-(Rust idioms, learning feedback for the author) when the stack row says so. Between them they
-cover his hunt list, and their shared preamble carries his scope rule: **new or changed code
-only**, never pre-existing code. A finding that breaks that rule is dropped in stage 4.
+Dispatch the lenses `lenses.md` lists as running in one message, each with its brief from
+`references/lens-briefs.md`. Between them 01 to 08 cover his hunt list, 09 (Rust idioms) is
+learning feedback for the author, and their shared preamble carries his scope rule: **new or
+changed code only**, never pre-existing code. A finding that breaks that rule is dropped in
+stage 4.
 
 Fill the briefs from the repository's entry: its stack row (from the stack table below), its
 structure document, and its facts.
 
-**The solution verdict (lens 10) is optional, and you ask before it runs.** It judges whether
-the MR's approach as a whole is the best way to do what the ticket asks. It files no findings:
-it grades the solution 1 to 5 (5 perfect, 4 excellent, 3 good, 2 acceptable, 1 bad) and lists
-optional improvements. Before the dispatch, ask him once, with AskUserQuestion, whether to run
-it on this round (it costs one `opus` dispatch), and record his answer in `meta-notes.md`.
-On yes, dispatch it in the same message as the other lenses; on no, dispatch the rest alone.
-He is asked again on every later round. It has no ledger, so the synthesizer and the refuters
-never see it. When it dies or writes no `solution-verdict.md`, re-dispatch it once, then tell
-him it is missing; nothing else waits on it.
+The solution verdict writes `<run>/solution-verdict.md` and no ledger, so the reviewer passes,
+the checkers, the synthesizer and the refuters never see it, and only the stage 5
+presentation waits for it. When it dies or writes no file, re-dispatch it once, then tell him
+it is missing. The security lens writes `ledger-11-security.md` in its own format, and the
+synthesizer translates it.
+
+When a lens died or wrote no ledger, move any partial ledger it left to
+`ledger-NN-<slug>.md.partial` (rust-code-reviewer and the security agent will not write over
+an existing file) and re-dispatch that lens once before the reviewer passes and the
+synthesizer. When it fails again, the review goes on without it and the headline names the
+missing lens.
+
+### 3b. Reviewer passes
+
+Only when `reviewer-passes.md` says they run. Once every dispatched lens has its ledger, run
+three passes in a row, P = 1, 2, 3, each with the pass and checker briefs in
+`references/lens-briefs.md`. A pass is one `{REVIEWER_AGENT}` hunting only what no earlier
+ledger or pass names; then one checker per finding of that pass, all in one message, on
+`haiku` at `max`. The next pass starts once every checker of the previous one has written its
+verdict. A pass that dies follows the partial-ledger rule above.
 
 ### 4. Synthesize, refute, verify
 
-Once every dispatched lens has its ledger, dispatch the synthesizer brief. When a lens died
-or wrote no ledger, move any partial ledger it left to `ledger-NN-<slug>.md.partial`
-(rust-code-reviewer will not write over an existing file) and re-dispatch that lens once
-before the synthesizer.
-When it fails again, the synthesizer runs without it and the headline names the missing lens.
+Once every dispatched lens has its ledger, and the three reviewer passes with their verdicts
+when they run, dispatch the synthesizer brief.
 
 Then dispatch one refuter per Critical and Important finding numbered `{FIRST}` or above in
 `ledger-synthesized.md` (never one under *Posted in earlier rounds*: those are already
-decided and live on GitLab), all in one message, each on `haiku` at `max`, with its own
+decided and live on GitLab, and never a *Security context* entry: it has no number), all in one message, each on `haiku` at `max`, with its own
 `<run>/refute-K.md` (K is the finding's ledger number) and the refuter brief from
 `references/lens-briefs.md` that fits the finding:
 
@@ -184,13 +251,22 @@ the rest of this round's findings as below. When the solution verdict ran, show
 
 Show the Critical and Important findings in full (Finding N — Severity — title, Where, Impact,
 Description, Recommended fix), then one table row per Minor and Nit (number, severity,
-category, title, anchor), one line per Critical or Important finding the refuters dropped
-(title and the refuter's reason, so he can disagree), the ledger path, the gate result, and
-the static-review caveat when it applies, and, when lens 09 ran, its *Done well (Rust idioms)*
+category, title, anchor), one line per Critical or Important finding the refuters or a
+reviewer-pass checker dropped (title and the reason, so he can disagree), the ledger path, the
+gate result, the lenses and lens 07 sections that did not run with the reasons, and the
+static-review caveat when it applies, and, when lens 09 ran, its *Done well (Rust idioms)*
 list (it reaches the author only if he asks for it as a general note; the solution verdict
-is the same). Every finding keeps its exact `file:line` and
-quoted line, explained in plain words; he rejects unexplained jargon. Record in
-`meta-notes.md` that this round's ledger was presented. Then stop.
+is the same, posted with `glab api`, because `notes/` and the developer file hold ledger
+findings only). Every finding keeps its exact `file:line` and
+quoted line, explained in plain words; he rejects unexplained jargon.
+
+When the ledger has a **Security context** section, show it in full under its own heading,
+flagged as what it is: weaknesses in code this MR did not introduce, and the security lens's
+open questions. Its entries carry no finding number and are never posted, because a note on
+the MR would publish a hole in code that is already deployed. When a pick names one, say so
+instead of posting it.
+
+Record in `meta-notes.md` that this round's ledger was presented. Then stop.
 
 His picks come as a severity class ("all critical + important"), numbers ("1 3 5 6"),
 categories ("all SRP, all docs"), or a mix. Record them in `meta-notes.md`. A category pick

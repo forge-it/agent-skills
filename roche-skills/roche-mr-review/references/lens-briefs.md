@@ -1,9 +1,12 @@
-# Lens, synthesizer and refuter briefs
+# Lens, synthesizer, checker and refuter briefs
 
 Fill the `{PLACEHOLDERS}` from `meta.json` and the repository's entry in
 `repository-facts.md`, and pass each brief whole: the common preamble, then the lens section.
-Dispatch every lens in one message: 01 to 08 always, 09 when the stack row in SKILL.md
-says the stack has it, and 10 only when he said yes to the solution verdict (SKILL.md stage 3).
+Dispatch the lenses `{RUN}/lenses.md` lists as running, in one message (SKILL.md stage 1
+chooses them; 10 and 11 run only on his yes).
+
+Lens 07 gets only the numbered sections `lenses.md` lists for it, renumbered from 1, and its
+title line names only those.
 
 | Placeholder | Value |
 |---|---|
@@ -18,9 +21,11 @@ says the stack has it, and 10 only when he said yes to the solution verdict (SKI
 | `{STYLE_SKILL}`, `{TEST_SKILL}`, `{ARCHITECTURE_LINE}`, `{REVIEWER_AGENT}` | from the stack table in SKILL.md |
 | `{REPO_FACTS}` | the repository entry's *Facts for every lens* lines, else nothing |
 
-With no ticket, drop `({TICKET})` and the `Ticket:` line from the preamble, tell lenses 01,
-05 and 10 to judge against the MR description alone, and tell lens 07 to skip its ticket table
-and judge migrations and contract only, saying so at the top of its ledger.
+With no ticket, drop `({TICKET})` and the `Ticket:` line from the preamble, the
+`Ticket: {RUN}/ticket.md.` sentence from the lens 11 brief and the checker brief, and
+`the ticket,` from the checker brief; tell lenses 01, 05 and 10 to judge against the MR
+description alone, and tell lens 07 (whose ticket table stage 1 dropped) to say at the top of
+its ledger that there was no spec.
 
 ## Common preamble
 
@@ -157,7 +162,7 @@ Inside "Checked and sound", add a list headed `Done well (Rust idioms)`: up to s
 
 ## 10 · Solution verdict — `general-purpose` on `opus` at `medium`, optional
 
-Only when he said yes (SKILL.md stage 3). It yields no findings, so it has no ledger, prefix,
+Only on his yes at stage 1 (SKILL.md). It yields no findings, so it has no ledger, prefix,
 refuter or synthesizer pass. Pass the common preamble, but its ledger paragraph is replaced by
 this brief's output.
 
@@ -182,14 +187,53 @@ Optional improvements:
 Write `Optional improvements: none` for a 5. At most five improvements, strongest first, each of one to three sentences in plain words with no unexplained jargon. The MR can merge without them. Your final message: only the verdict line.
 ```
 
-## Synthesizer — `general-purpose`, after every lens finishes
+## 11 · Security — `generalistic-security-expert` on `opus` at `medium`, optional
+
+Only on his yes at stage 1. This brief goes alone, without the common preamble: the agent
+reports in its own format, and the synthesizer translates it. It never writes over an
+existing file, so when an earlier dispatch left a `ledger-11-security.md`, rename it to
+`ledger-11-security.md.partial` before the dispatch.
+
+```
+Change review of GitLab MR !{IID} on {REPO} ({TICKET}): hunt for vulnerabilities this change introduces or worsens.
+
+- Checkout: {WT}, a detached worktree on the MR head. Always use `git -C {WT}`, and create no worktree of your own.
+- Base ref: {BASE} (merge-base with origin/{TARGET}). The change set is `git -C {WT} diff {BASE} HEAD`. The worktree is clean, so nothing uncommitted or untracked belongs to it.
+- Ticket: {RUN}/ticket.md. MR description: {RUN}/mr-description.md.
+- Read {WT}/{STRUCTURE_DOC} first, and {WT}/CLAUDE.md and {WT}/AGENTS.md when they exist.
+- {REPO_FACTS}
+- Never run cargo, just, docker or any build or test: Docker state is shared with other sessions.
+- Other reviewers are reading this worktree at the same time. Never post to GitLab.
+
+Write your report, in your own output format, to {RUN}/ledger-11-security.md: that is the output path the operator names, and it lies outside the repository. Keep every weakness this MR neither introduced nor worsened in your "Pre-existing (context)" section, never among the findings. Your final message: only the count of findings by severity and the count of pre-existing entries.
+```
+
+## 12 · Reviewer passes — `{REVIEWER_AGENT}`, NN `12`, SLUG `reviewer-p{P}`, PREFIX `RP{P}`
+
+Only when the review gets them (SKILL.md stage 3b). `{P}` is the pass, 1 to 3. Pass the
+common preamble, then:
+
+```
+YOUR LENS: A FULL REVIEW BY YOUR OWN CHECKLIST, PASS {P} OF 3. Findings already raised are in {RUN}/ledger-[0-9]*.md (the lenses that ran and the earlier passes; ledger-11-security.md, when it exists, is in the security agent's own format), and the earlier passes' verdicts in {RUN}/verdict-p*.md. Read them first, then report only problems none of them names. Never re-raise one a verdict REFUTED.
+```
+
+## Checker — `general-purpose` on `haiku` at `max`, one per reviewer-pass finding
+
+Fill `{ID}` with the finding's id (`RP2-3`) and `{OUT}` with `{RUN}/verdict-p{P}-{N}.md`, N
+its number in the pass, then paste the finding in full below the brief.
+
+```
+You are a skeptic. Below is a claimed problem in GitLab MR !{IID} on {REPO}. Worktree on the MR head: {WT}; always use `git -C {WT}`. The change set is `git -C {WT} diff {BASE} HEAD`. Ticket: {RUN}/ticket.md. Try to REFUTE it against the actual code, the ticket, the neighbouring tests and {RUN}/gate.md when it exists: does the cited code say what the finding claims, and does the problem actually follow? Other checkers are working in this worktree at the same time. READ-ONLY: never edit, stage, commit, or post to GitLab, and never run cargo, just, docker or any build or test. {REPO_FACTS} A finding that cites a skill's rule ({STYLE_SKILL} Rule 4, {TEST_SKILL} principle 3) is judged against that rule, never as a matter of taste: load the skill, read the rule, and CONFIRM when the cited lines break it as its text states it, exceptions included, and {WT}/{STRUCTURE_DOC}, CLAUDE.md or AGENTS.md sets no local convention that allows them. A structural SRP finding is judged the same way against the rule lens 03 applies: one job for each module, type and function, and a name that says that job. A finding about code the MR did not touch is REFUTED (a doc or comment the change made false counts as touched), and so is anything you cannot verify. Write to {OUT}: {ID}, the finding's title, the verdict (CONFIRMED or REFUTED), then at most three sentences of evidence with file:line citations.
+```
+
+## Synthesizer — `general-purpose`, once every lens that writes a ledger has finished, and the reviewer passes when they ran
 
 ```
 You synthesize the per-lens ledgers of GitLab MR !{IID} ({REPO}, {TICKET}) into ONE ledger. READ-ONLY on the code: never edit, stage, or commit in the repository. Never run cargo, just, docker or any build or test, and do not dispatch subagents.
 
-Inputs in {RUN}: every ledger-NN-*.md (01 logic … 08 safety-security, and 09 rust-idioms when it ran), ticket.md, mr-description.md, gate.md when it exists; worktree {WT} on the MR head; base {BASE}. Use `git -C {WT}`.
+Inputs in {RUN}: every ledger-NN-*.md the lenses wrote (lenses.md lists the lenses that ran, and the ones that did not with the reasons; lens 10 writes no ledger), any ledger-12-reviewer-p*.md with its verdict-p*.md files, ledger-11-security.md when the security lens ran, ticket.md, mr-description.md, gate.md when it exists; worktree {WT} on the MR head; base {BASE}. Use `git -C {WT}`.
 
-1. Read every ledger in full.
+1. Read every ledger in full. A reviewer-pass finding whose verdict file says REFUTED goes straight under "Dropped", with the verdict's reason. ledger-11-security.md is in the security agent's own format. Each SEC entry under its "Findings" becomes a finding like any other: Where is its sink; Impact is its Impact; Description tells the attack in plain words from its Source, Path, Guard, Exploit scenario and Preconditions, and says so when its confidence is medium; Recommended fix is its Fix; HIGH enters as Critical, MEDIUM as Important, LOW as Minor, and step 4 moves it only when the code contradicts the impact the agent states, never because it is a security finding. An entry whose Attribution is pre-existing code the change interacts with stays a finding: its Description says the weak code was already there, its Anchor is the changed line that opens the path, and step 2 does not drop it for its sink. Its "Pre-existing (context)" entries and its Open Questions are never findings: they get no number and go under "Security context".
 2. Verify every finding against the code: the cited line exists at the MR head and says what the quote says, and the claim follows from it. Fix wrong line numbers. Drop a finding (list it under "Dropped" with a one-line reason) when it is false, concerns only code the MR did not touch (a doc the change made false counts as touched, even when the MR left its file alone), or the code contradicts it. Add no findings of your own.
 3. Merge duplicates (the same underlying issue from several lenses) into one finding, keeping the highest justified severity and noting which lenses found it. Keep every location of a repeated problem in that one finding. When a rust-idioms finding merges with another lens's finding, the merged finding takes the other lens's category and keeps the idiom explanation and snippet.
 4. Re-judge severity honestly. Critical: data loss, security, or broken production behaviour. Important: a real bug, or a contract or maintainability problem that should be fixed before merge. Minor: should be fixed, does not block. Nit: cosmetic. A rust-idiom finding stays Minor or Nit; a real bug that lens 09 found goes under category logic at its true severity.
@@ -199,7 +243,7 @@ Inputs in {RUN}: every ledger-NN-*.md (01 logic … 08 safety-security, and 09 r
 Write {RUN}/ledger-synthesized.md:
 
 # MR !{IID} review — synthesized ledger
-Headline: counts by severity, the lenses that ran (and any that did not), and the gate result from gate.md, or that the review was static.
+Headline: counts by severity, the lenses that ran, the lenses and the lens 07 sections that did not run and why (from lenses.md, plus any lens that died), and the gate result from gate.md, or that the review was static.
 
 | # | Severity | Category | Title | Anchor |
 
@@ -214,11 +258,13 @@ Then every finding in exactly this shape:
 **Description:** plain, human-readable English with no unexplained jargon, including the input or state that triggers it
 **Recommended fix:** concrete
 
+Then, only when the security ledger has pre-existing entries or open questions, "## Security context — never posted": one "### Pre-existing — <title>" entry per pre-existing weakness with its Impact, Where, Evidence and Fix, after checking its cited lines like any finding, each opening with the line "Pre-existing: in code this MR did not introduce."; then the open questions, one line each.
+
 Then "## Dropped" (one line each: lens id, title, reason) and "## Checked and sound" (merged and deduplicated, short; when lens 09 ran, end it with a "Done well (Rust idioms)" sub-list from its ledger).
 
 On a later round ({PREVIOUS_LEDGER} is given), add "## Posted in earlier rounds": copy verbatim every `### Finding N` of {PREVIOUS_LEDGER} that has a file in {RUN}/notes/, without any *On the new head* line it already carries, and end each with one line `**On the new head:** fixed — <citation>` or `**On the new head:** still present — <path:line>`. A finding from this round's lenses that is the same problem as a posted one is not a new finding: give it no number, cite its new location in that posted finding's *On the new head* line, and list it under "Dropped" as "already posted as Finding N". A finding from this round's lenses that is the same problem as a finding of {PREVIOUS_LEDGER} outside its Dropped section, with no file in {RUN}/notes/ (he saw it and did not pick it) is numbered like any new finding, and ends with one more line: `**Declined earlier:** round <R>, Finding <its number there>`, where R is the N of {PREVIOUS_LEDGER}. When that earlier finding already ends with a *Declined earlier* line, copy that line instead.
 
-Your final message: the counts by severity and the summary table, nothing else.
+Your final message: the counts by severity, the summary table, and the number of Security context entries, nothing else.
 ```
 
 ## Refuter — `general-purpose` on `haiku` at `max`, one per Critical and Important finding
