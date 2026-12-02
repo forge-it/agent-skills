@@ -24,7 +24,7 @@ Two things change with the selection:
 With no ticket, drop `({TICKET})` and the `Ticket: {RUN}/ticket.md.` sentence from the
 preamble, the lens 10 brief and the checker brief, drop `the ticket and` from the checker
 brief, and tell lenses 01,
-05 and 07 to judge against the MR description alone.
+05, 07 and 11 to judge against the MR description alone.
 
 Repo facts worth handing to every lens:
 - Central repos (rest-api, central-api, central-backend): MariaDB reads go through ProxySQL to async replicas, so a read right after a write can be stale.
@@ -171,6 +171,33 @@ Change review of GitLab MR !{IID} on {REPO} ({TICKET}): hunt for vulnerabilities
 Write your report, in your own output format, to {RUN}/ledger-10-security.md: that is the output path the operator names, and it lies outside the repository. Keep every weakness this MR neither introduced nor worsened in your "Pre-existing (context)" section, never among the findings. Your final message: only the count of findings by severity and the count of pre-existing entries.
 ```
 
+## 11 · Solution verdict — `general-purpose`, `model: "opus"`, effort `medium`, optional
+
+Only on his yes at stage 1; pass `model` and `effort` explicitly. Pass the common preamble
+through its scope line, without `{VENV_LINE}` and the fact about running tests (this lens runs
+nothing), then this brief in place of the ledger instructions.
+
+```
+YOUR LENS: THE SOLUTION AS A WHOLE. The other lenses hunt defects line by line; you judge whether the approach this MR takes is a good way to do what the ticket asks. File no findings: no severities, no anchors, no ledger.
+First work out the problem from the ticket and the MR description. Then sketch, for yourself, the one or two simplest alternative designs that a strong maintainer of {REPO} would weigh, using how the repository already solves neighbouring problems (read the code around the change, and you may read pre-existing code for comparison). Compare the MR with them on:
+- fit: it solves the stated problem completely, and nothing beyond it;
+- simplicity: it is the smallest design that does the job, with no layer, option, state or abstraction the problem does not need;
+- fit with the codebase: it reuses the mechanisms the repository has and follows its architecture and conventions;
+- robustness and upkeep: failure handling, migration and rollout, how hard the next change will be;
+- cost: speed and resources at the scale the service really meets.
+Grade, as a whole number: 5 Perfect (no better solution reasonably exists), 4 Excellent, 3 Good, 2 Acceptable (it works, but a clearly better route exists), 1 Bad (wrong approach, redo it). The grade follows from the improvements: a 5 has none, and every point under 5 is explained by at least one.
+Write {RUN}/solution-verdict.md in exactly this shape:
+
+Solution verdict: <Perfect|Excellent|Good|Acceptable|Bad> (grade <N>)
+<two to four plain sentences: why this grade, and which alternative you compared the MR with>
+
+Optional improvements:
+1. <what to change in code this MR adds or changes, what it buys, and what it costs>
+2. …
+
+Write `Optional improvements: none` for a 5. At most five improvements, strongest first, each of one to three sentences in plain words with no unexplained jargon. The MR can merge without them. Your final message: only the verdict line.
+```
+
 ## Checker — `general-purpose`, `model: "haiku"`, effort `max`, one per pass finding
 
 Fill `{ID}` with the finding's id (`R2-3`) and `{OUT}` with `{RUN}/verdict-p{P}-{N}.md`, N
@@ -180,12 +207,12 @@ its number in the pass, then paste the finding in full below the brief.
 You are a skeptic. Below is a claimed problem in GitLab MR !{IID} on {REPO}. Worktree on the MR head: {WT}; always use `git -C {WT}`. The change set is `git -C {WT} diff {BASE} HEAD`. Ticket: {RUN}/ticket.md. Try to REFUTE it against the actual code, the ticket and the neighbouring tests: does the cited code say what the finding claims, and does the problem actually follow? Other checkers are working in this worktree at the same time. READ-ONLY: never edit, stage, commit, or post to GitLab. {VENV_LINE} {REPO_FACTS} A finding that cites a skill's rule (python-code-style Rule 4, python-testing principle 3) is judged against that rule, never as a matter of taste: load the skill, read the rule, and CONFIRM when the cited lines break it as its text states it, exceptions included, and {WT}/CLAUDE.md or AGENTS.md sets no local convention that allows them. A structural SRP finding is judged the same way against the rule lens 03 applies: one job for each module, class and function, and a name that says that job. A finding about code the MR did not touch is REFUTED, and so is anything you cannot verify. Write to {OUT}: {ID}, the finding's title, the verdict (CONFIRMED or REFUTED), then at most three sentences of evidence with file:line citations.
 ```
 
-## Synthesizer — `general-purpose`, after every dispatched lens finishes, and the reviewer passes when they ran
+## Synthesizer — `general-purpose`, once every lens that writes a ledger has finished, and the reviewer passes when they ran
 
 ```
 You synthesize the per-lens ledgers of GitLab MR !{IID} ({REPO}, {TICKET}) into ONE ledger. READ-ONLY on the code: never edit, stage, or commit in the repository.
 
-Inputs in {RUN}: every ledger-NN-*.md the lenses wrote (lenses.md lists the lenses that ran, and the ones that did not with the reasons), any ledger-09-reviewer-p*.md with its verdict-p*.md files, ledger-10-security.md when the security lens ran, ticket.md, mr-description.md; worktree {WT} on the MR head; base {BASE}. Use `git -C {WT}`.
+Inputs in {RUN}: every ledger-NN-*.md the lenses wrote (lenses.md lists the lenses that ran, and the ones that did not with the reasons; lens 11 writes no ledger), any ledger-09-reviewer-p*.md with its verdict-p*.md files, ledger-10-security.md when the security lens ran, ticket.md, mr-description.md; worktree {WT} on the MR head; base {BASE}. Use `git -C {WT}`.
 
 1. Read every ledger in full. A reviewer-pass finding whose verdict file says REFUTED goes straight under "Dropped", with the verdict's reason. ledger-10-security.md is in the security agent's own format. Each SEC entry under its "Findings" becomes a finding like any other: Where is its sink; Impact is its Impact; Description tells the attack in plain words from its Source, Path, Guard, Exploit scenario and Preconditions, and says so when its confidence is medium; Recommended fix is its Fix; HIGH enters as Critical, MEDIUM as Important, LOW as Minor, and step 4 moves it only when the code contradicts the impact the agent states, never because it is a security finding. An entry whose Attribution is pre-existing code the change interacts with stays a finding: its Description says the weak code was already there, its Anchor is the changed line that opens the path, and step 2 does not drop it for its sink. Its "Pre-existing (context)" entries and its Open Questions are never findings: they get no number and go under "Security context".
 2. Verify every finding against the code: the cited line exists at the MR head and says what the quote says, and the claim follows from it. Fix wrong line numbers. Drop a finding (list it under "Dropped" with a one-line reason) when it is false, concerns only code the MR did not touch, or the code contradicts it. Add no findings of your own.

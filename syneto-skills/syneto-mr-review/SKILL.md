@@ -4,7 +4,7 @@ description: Use when the operator asks to review a GitLab merge request on gitl
 license: UNLICENSED
 metadata:
   author: Cristian
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Syneto MR Review
@@ -19,8 +19,8 @@ post, build the developer file and send it over Chat without asking again.
 
 You orchestrate: set up, brief, verify, present, post. The fleet reviews, and every dispatch in
 this skill runs on `model: "sonnet"` (his standing choice), with two exceptions: the reviewer
-passes' checkers run on `model: "haiku"` at effort `max`, and the optional security lens runs
-on `model: "opus"` at effort `medium`. Load **agent-fleet-orchestration**
+passes' checkers run on `model: "haiku"` at effort `max`, and the two optional lenses, security
+and the solution verdict, run on `model: "opus"` at effort `medium`. Load **agent-fleet-orchestration**
 once before the first dispatch; this skill already answers its intake gate — supervised, the
 spec is `ticket.md`, the base is `base_commit`, and the briefs in `references/lens-briefs.md`
 replace both the pipeline-variant choice and the code-implementation-review prompts — so the
@@ -32,7 +32,7 @@ asks for the security reviewer, which the fleet skill never lets you select your
 | # | Stage | Writes | Gate |
 |---|---|---|---|
 | 1 | Set up the run, choose the lenses | `~/.cache/mr-review/<repo>-<iid>/`, `lenses.md` | — |
-| 2 | Review fleet: the lenses chosen at stage 1, in parallel | `ledger-NN-*.md` | — |
+| 2 | Review fleet: the lenses chosen at stage 1, in parallel | `ledger-NN-*.md`, `solution-verdict.md` | — |
 | 2b | Reviewer passes, when `reviewer-passes.md` says they run: three in a row | `ledger-09-reviewer-pP.md`, `verdict-pP-N.md` | — |
 | 3 | Synthesize, then verify every Critical and Important yourself | `ledger-synthesized.md` | — |
 | 4 | Present the ledger | — | **his picks** |
@@ -44,7 +44,8 @@ The scripts live in `scripts/` beside this file. Run them as `python3 -B` by abs
 `python3 -B /home/cristi/Projects/agent-skills/syneto-skills/syneto-mr-review/scripts/<name>.py`
 (`-B` keeps Python from writing `__pycache__` into the skills repository); each has `--help`. A later session resumes from the run directory: `meta.json`, `lenses.md`, `reviewer-passes.md`
 and the ledgers carry the review, and `posted.json` says what is live. In stage 2, dispatch
-only the lenses `lenses.md` lists as running that have no ledger. In stage 2b, resume at the first
+only the lenses `lenses.md` lists as running that have no ledger (for the solution verdict, no
+`solution-verdict.md`). In stage 2b, resume at the first
 pass without a ledger; for a pass whose ledger exists, dispatch only the checkers whose verdict
 file is missing. With no `lenses.md`, ask the stage 1 question before dispatching anything;
 with no `reviewer-passes.md`, settle it from the MR's size and tell him.
@@ -84,16 +85,22 @@ changed endpoints, authorization checks, queries built from input, file paths, s
 deserialization) or that the diff has none of these, and ask. Your recommendation is not his
 yes.
 
+**The solution verdict (lens 11) is optional and runs only on his yes.** It judges whether the
+MR's approach as a whole is a good way to do what the ticket asks. It files no findings: it
+grades the solution 1 to 5 (5 perfect, 4 excellent, 3 good, 2 acceptable, 1 bad) and lists
+optional improvements. Ask whether to run it, saying it costs one `opus` dispatch.
+
 **The reviewer passes (stage 2b) follow the MR's size.** The last line of that `--stat` gives
 the added lines: under 2000 the review gets no passes, at 2000 or more it gets all three. In
 his past reviews they found something worth posting almost only on the largest MRs. This is
 not a question, and his word overrules it either way.
 
 Ask once, in one message: the recommended lens set with the reason for each drop, the
-security lens, the spec when setup found no ticket key, and the `/add-dir` request when there
-is one, and state the reviewer passes' outcome there, with the line count. He may add or drop any lens, and his
+security lens, the solution verdict, the spec when setup found no ticket key, and the
+`/add-dir` request when there is one, and state the reviewer passes' outcome there, with the
+line count. He may add or drop any lens, and his
 answer is the set. Write it to `<run>/lenses.md`, one line per lens (runs, or does not run
-and why), with lens 07's sections and his answer on lens 10, and write the passes outcome,
+and why), with lens 07's sections and his answers on lenses 10 and 11, and write the passes outcome,
 with the line count or his word, to `<run>/reviewer-passes.md`.
 
 Materialize the ticket into `<run>/ticket.md`, verbatim, with the Atlassian MCP's
@@ -109,6 +116,13 @@ Dispatch the lenses `lenses.md` lists as running in one message, each with its b
 `references/lens-briefs.md`. Between them the eight Sonnet lenses cover his hunt list, and
 their shared preamble carries his scope rule: **new or changed code only**, never
 pre-existing code. A finding that breaks that rule is dropped in stage 3.
+
+The solution verdict writes `<run>/solution-verdict.md` and no ledger, so the reviewer
+passes, the checkers and the synthesizer never see it, and only the stage 4 presentation
+waits for it.
+When the lens dies or writes no file, re-dispatch it once, then tell him it is missing. After
+`setup_review.py` moves the worktree to a new head, delete the old `solution-verdict.md`,
+which graded the old head, and ask him again before running the lens on the new one.
 
 Which skills apply depends on the repository: fill the briefs from its row of the stack table.
 For a repository not in the table, read its CLAUDE.md and layout, and ask him when it is
@@ -133,6 +147,10 @@ every Critical and Important finding yourself: the fleet is cheap, and a false p
 on a colleague's MR costs him credibility.
 
 ### 4. Present — gate
+
+When the solution verdict ran, show `solution-verdict.md` verbatim first, ahead of the
+findings. It is for him: it reaches the author only when he asks, and then as a general note
+posted with `glab api`, because `notes/` and the developer file hold ledger findings only.
 
 Show the Critical and Important findings in full (Finding N — Severity — title, Where, Impact,
 Description, Recommended fix), then one table row per Minor and Nit (number, severity,
