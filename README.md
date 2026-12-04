@@ -30,6 +30,8 @@ Each skill includes:
 | [change-briefing](software-engineering/change-briefing/SKILL.md) | One schematic message under 3500 characters before the operator reviews an agent-written change: the plain-words story first (the point, how the system works, the problem, the ask, what was done), then the chosen option, trade-offs and decisions to veto; optional local HTML page |
 | [git-workflow](software-engineering/git-workflow/SKILL.md) | Git branch naming, commits, and version control |
 | [ci-pipeline-watch](software-engineering/ci-pipeline-watch/SKILL.md) | Watch a GitLab or GitHub Actions pipeline with one Monitor each: a stage board for the operator, blocking failures and the end result for the agent |
+| [bash-code-style](software-engineering/bash-code-style/SKILL.md) | Bash code style: naming, `function` form, quoting, tests, banner-divided file layout, doc blocks, shellcheck directives |
+| [bash-design-idioms](software-engineering/bash-design-idioms/SKILL.md) | Bash design idioms: function results, fail-fast entry scripts, logging, option parsing, cleanup traps, arrays, safe loops over lines and files |
 | [database-management](software-engineering/database-management/SKILL.md) | Database schema management and migration strategies |
 | [python-code-style](software-engineering/python-code-style/SKILL.md) | Python code style for clean, maintainable code |
 | [python-commands](software-engineering/python-commands/SKILL.md) | Running Python through the project's package manager, inside the right virtualenv |
@@ -124,6 +126,10 @@ agent-skills/
     ├── change-cycle-pipeline/
     │   └── SKILL.md
     ├── git-workflow/
+    │   └── SKILL.md
+    ├── bash-code-style/
+    │   └── SKILL.md
+    ├── bash-design-idioms/
     │   └── SKILL.md
     ├── database-management/
     │   └── SKILL.md
