@@ -4,7 +4,7 @@ description: Defines code style conventions for Bash. Use whenever writing, revi
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.6"
+  version: "0.0.7"
 ---
 
 # Bash Code Style Skill
@@ -35,9 +35,9 @@ Functions are declared `function name() {` — keyword, parentheses, brace on th
 
 ### 4. Constants and Local Variables (CRITICAL)
 
-Script-level values are `UPPER_SNAKE_CASE` constants, written as plain assignments. Do not add `readonly`; this is deliberate: it makes a library fail when sourced twice, and stops an option from overwriting its default. Uppercase names share a namespace with environment variables and with Bash's own variables, so never pick a name either already defines (`PATH`, `USER`, `HOSTNAME`, `LINES`, `SECONDS`, `UID`, `RANDOM`). In a library, prefix them with the library's domain (`PROGRESS_BAR_WIDTH`), because a sourced file also shares one namespace with its caller.
+Everything assigned at script level is `UPPER_SNAKE_CASE` and written as a plain assignment, constants and the values computed under `Main` alike. The exceptions are a loop variable and the `getopts` variable, which stay lowercase. Do not add `readonly`; this is deliberate: it makes a library fail when sourced twice, and stops an option from overwriting its default. Uppercase names share a namespace with environment variables and with Bash's own variables, so never pick a name either already defines (`PATH`, `USER`, `HOSTNAME`, `LINES`, `SECONDS`, `UID`, `RANDOM`). In a library, prefix them with the library's domain (`PROGRESS_BAR_WIDTH`), because a sourced file also shares one namespace with its caller.
 
-Inside a function every variable is a lowercase `local`, declared one per line at the top of the function — loop variables included, because an undeclared one overwrites the caller's variable of the same name. Each positional parameter is copied into a named local on the first lines, so the body never reads `$1`. A value that comes from a command substitution is declared at the top and assigned on a line of its own (bash-design-idioms Rule 9 gives the reason).
+Inside a function every variable is a lowercase `local`, declared one per line at the top of the function — loop variables included, because an undeclared one overwrites the caller's variable of the same name. Each positional parameter is copied into a named local on the first lines, so the body never reads `$1`. A value that comes from a command substitution is declared at the top and assigned on a line of its own (bash-design-idioms Rule 9 gives the reason). An array is declared empty, `local report_files=()`: under `set -u`, `${#report_files[@]}` on an array that was never assigned stops the script.
 
 A `local` is visible to every function called from the one that declares it, so a helper reads only what it was passed.
 
@@ -124,7 +124,7 @@ Never restate the command below the comment, with one exception: where Bash's ow
 
 ### 11. Tab Indentation and Line Wrapping (HIGH)
 
-Indent with tabs, one per level. A wrapped command continues on the next line after a trailing `\`, indented one extra tab. A long pipeline is written one stage per line, each line ending with `|` and the following stages indented one extra tab.
+Indent with tabs, one per level. A line is at most 120 columns, a tab counted as 4. A command that does not fit continues on the next line after a trailing `\`, indented one extra tab. A pipeline that does not fit is written one stage per line, each line ending with `|` and the following stages indented one extra tab.
 
 ### 12. Source Libraries by Script-Relative Path (HIGH)
 
@@ -132,7 +132,7 @@ Include another file with `source`, not `.`, by a path built from the script's o
 
 ### 13. Targeted Shellcheck Directives (HIGH)
 
-Scripts pass shellcheck. A construct shellcheck warns about but that is intended is silenced with `# shellcheck disable=SC<code>` on the line directly above the statement. A directive covers the whole command below it, so above a function or an `if` it silences the entire block: put it inside, above the one statement.
+Scripts pass shellcheck. A construct shellcheck warns about but that is intended is silenced with `# shellcheck disable=SC<code>` on the line directly above the statement. A directive covers the whole command below it, so above a function or an `if` it silences the entire block: put it inside, above the one statement. The exception is a warning in the condition of an `if` or a loop itself, where the directive has to sit above the block.
 
 A directive placed before the first command of a file is file-wide. In a library the first command is usually the first function, so a directive above that function silences the whole file. A file-wide directive is for a construct the whole file is built around — `SC2034` in a library whose constants are read only by the scripts that source it — and sits directly under the purpose line; do not use one to quiet scattered warnings.
 
@@ -150,7 +150,7 @@ A loop that waits for a command to succeed may be written `until command; do`. A
 
 A numeric comparison is written `(( … ))`, with the ordinary operators and no `$` on plain variable names: `if (( retry_count >= MAXIMUM_RETRY_COUNT )); then`. A computed value is assigned with `$(( … ))`: `retry_count=$((retry_count + 1))`. Do not use `let` or `expr`.
 
-A value that comes from an option, an argument or a file is checked with `[[ "${value}" =~ ^[0-9]+$ ]]` before it enters `(( ))`. Arithmetic evaluation expands what it is given, and a value such as `values[$(command)]` runs the command.
+A value that comes from an option, an argument or a file is checked with `[[ "${value}" =~ ^[0-9]+$ ]]` before it enters `(( ))`. Arithmetic evaluation expands what it is given, and a value such as `values[$(command)]` runs the command. A value that may carry a leading zero (a day, a zero-padded counter) enters as `10#${value}`: `08` is otherwise rejected as octal, and `010` read as 8.
 
 Do not write an arithmetic statement on a line of its own — `(( retry_count++ ))`, `(( remaining -= 1 ))`: `(( ))` reports failure whenever the expression evaluates to 0, and under `set -e` that stops the script.
 
