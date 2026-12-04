@@ -4,7 +4,7 @@ description: Defines design idioms for Bash. Use alongside bash-code-style whene
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.3"
+  version: "0.0.4"
 ---
 
 # Bash Design Idioms Skill
@@ -61,7 +61,7 @@ When the status value itself is needed, capture it on the same line: `tests_stat
 
 ### 9. Assign a Command Substitution Before Using It (HIGH)
 
-A command substitution is assigned to a variable on a line of its own before the value is used. Written as an argument (`cd "$(get_build_directory)/output"`) or on a `local`, `readonly` or `export` line, its failure is masked, and the outer command runs with an empty or partial value.
+A command substitution is assigned to a variable on a line of its own before the value is used. Written as an argument (`cd "$(get_build_directory)/output"`) or on a `local` or `export` line, its failure is masked, and the outer command runs with an empty or partial value.
 
 ### 10. No grep --quiet at the End of a pipefail Pipeline (HIGH)
 
