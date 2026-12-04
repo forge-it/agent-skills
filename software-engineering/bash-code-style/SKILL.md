@@ -4,7 +4,7 @@ description: Defines code style conventions for Bash. Use whenever writing, revi
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.3"
+  version: "0.0.4"
 ---
 
 # Bash Code Style Skill
@@ -35,7 +35,7 @@ Functions are declared `function name() {` — keyword, parentheses, brace on th
 
 ### 4. Constants and Local Variables (CRITICAL)
 
-Script-level values are `UPPER_SNAKE_CASE` constants. Uppercase names share a namespace with environment variables and with Bash's own variables, so never pick a name either already defines (`PATH`, `USER`, `HOSTNAME`, `LINES`, `SECONDS`, `UID`, `RANDOM`). In a library, prefix them with the library's domain (`PROGRESS_BAR_WIDTH`), because a sourced file also shares one namespace with its caller.
+Script-level values are `UPPER_SNAKE_CASE` constants, written as plain assignments. Do not add `readonly`; this is deliberate: it makes a library fail when sourced twice, and stops an option from overwriting its default. Uppercase names share a namespace with environment variables and with Bash's own variables, so never pick a name either already defines (`PATH`, `USER`, `HOSTNAME`, `LINES`, `SECONDS`, `UID`, `RANDOM`). In a library, prefix them with the library's domain (`PROGRESS_BAR_WIDTH`), because a sourced file also shares one namespace with its caller.
 
 Inside a function every variable is a lowercase `local`, declared one per line at the top of the function — loop variables included, because an undeclared one overwrites the caller's variable of the same name. Each positional parameter is copied into a named local on the first lines, so the body never reads `$1`. A value that comes from a command substitution is declared first and assigned on the next line (bash-design-idioms Rule 9 gives the reason).
 
