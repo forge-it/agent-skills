@@ -106,7 +106,7 @@ ticket is a subtask of one story, else the first ticket's key.
 
 Update the stage line at every stage change, a ticket's status at every move, and inside
 stages 5 and 7 at every round, naming the set dispatched
-(`7: round 2 dispatched (rust, guard), triage pending`, then
+(`7: round 2 dispatched (rust, guard, guard-bash), triage pending`, then
 `7: round 2 checkers dispatched (1 <title>, 2 <title>, ...)`, then `7: round 2 triaged`).
 From stage 6 the ledger is also **change-cycle-pipeline**'s ledger.
 It is kept here so nothing is added to a repository's `.gitignore`. Its last line is
@@ -405,6 +405,21 @@ of Step 1's three lists, not the staged set." The guard has no Write tool: save 
 message verbatim to `<run>/code-review-rN-guard.md` yourself as soon as it returns, before
 triage.
 
+When `git -C <checkout> diff <base> --name-only` or the untracked list holds a shell script
+still present in the tree (a `.sh` or `.bash` file, or a file whose shebang names bash or
+sh; a deletion does not count), dispatch `bash-structure-and-style-guard` beside the lens in
+every round, in the same message as the Rust guard when both apply: the lens reads scripts
+for behaviour and applies neither bash skill. Its brief carries these lines: "The
+repository root is <checkout holding the change>: run every git command as
+`git -C <that path>`. The base is `<base>`; never guess the default branch. Stage 8 reviews
+whether names are spelled out and say what they hold: leave that part of bash-code-style R1
+to it, and still check R1's function role prefixes and names that shadow an existing
+command." It judges only the lines the change wrote. In a file the change did not create,
+that file's own style beats the skills, except for a finding that names a concrete FAILURE
+(bash-code-style Rule 14). It too has no Write tool: save its final message verbatim to
+`<run>/code-review-rN-guard-bash.md` as soon as it returns, before triage. Its coverage lines, its `Outside the change` lines and a `No shell files to review.`
+reply are not findings: they get no checker and no fix.
+
 The round's gate result is the last writer's gate transcript, or a gate you run under the
 lock. No lens or guard builds or tests anything: the host has no libdnf5, and the Docker
 gate needs the lock. Add to every lens and guard brief: "Never run cargo, just or docker:
@@ -436,10 +451,11 @@ anything you cannot verify. Write to <out>: the finding's title, the verdict, th
 three sentences of evidence with file:line citations.
 ```
 
-A finding from `rust-structure-and-style-guard`, or one that names a rule rather than a
+A finding from either structure-and-style guard, or one that names a rule rather than a
 behaviour (rust-code-style Rule N, rust-project-structure Principle N, rust-testing Section
-N, a structural SRP violation), gets these lines instead of the ones above. The brief above
-would refute it as style preference:
+N, bash-code-style Rule N, bash-design-idioms Rule N, a structural SRP violation), gets
+these lines instead of the ones above, with `<skill>` the skill the finding names. The
+brief above would refute it as style preference:
 
 ```
 You are a skeptic. Below is a claimed rule violation in the change in <checkout holding the
@@ -452,6 +468,18 @@ conventions-crate ledger. REFUTED when the rule does not say that, the lines are
 change, or the repository documents the exception. Never run cargo, just or docker; never
 modify a file. Write to <out>: the finding's title, the verdict, then at most three
 sentences of evidence with file:line citations.
+```
+
+A bash-code-style or bash-design-idioms finding adds these lines to that brief, before the
+`Write to <out>` sentence:
+
+```
+A finding without a FAILURE line is also REFUTED when the cited file existed before this
+change and the cited lines follow that file's existing style: its layout, indentation,
+function form, include style or way of printing messages (bash-code-style Rule 14). A
+finding with a FAILURE line is decided by that failure alone, whatever the file's habits:
+CONFIRMED only when it can happen in this script as written, with the option, input or
+state it needs actually present.
 ```
 
 A finding whose fix touches a public API, the gRPC proto (`package_management.v1`), on-disk
@@ -486,10 +514,11 @@ repository, as the docs review files do: `<repo>` below is the repository's name
 touches, all at once, model `opus`, effort `medium`. A crate is a workspace member (in rdnx:
 `app`, `core`, `libdnf5-adapter`, each `crates/<name>`), and it is touched when
 `git -C <checkout> diff <base> --name-only` or the untracked list holds a `.rs` file under
-it. When the change touches shell scripts (a `.sh` file, or a file with a shebang line, in
-either list), add one designer for them under the crate name `shell`, and list those files
-in its brief; tell it that they are shell, that the guide's *Shell* section governs, and
-that its Rust-only instructions do not apply. They only read. Record
+it. When either list holds a shell script still present in the tree (a `.sh` or `.bash`
+file, or a file whose shebang names bash or sh; a deletion does not count), add one
+designer for them under the crate name `shell`, and list those files in its brief; tell it that they are shell, that the guide's *Shell* section governs, that a
+rename keeps a function's bash-code-style R1 role prefix (`get_`, `is_`, `has_`, `check_`,
+`run_`, `log_`), and that its Rust-only instructions do not apply. They only read. Record
 `8: naming designers dispatched (<repo> <crate>, ...)` in `ledger.md`. Each brief carries the
 brief essentials and these lines, filled:
 
