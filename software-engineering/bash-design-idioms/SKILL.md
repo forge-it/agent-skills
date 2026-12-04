@@ -1,10 +1,10 @@
 ---
 name: bash-design-idioms
-description: Bash design idioms. Use when designing a new shell script or sourced shell library, splitting one into functions, or deciding how a script hands back results, handles failures, logs, parses its options, cleans up after itself, handles lists and files, or locates its own files.
+description: Defines design idioms for Bash. Use alongside bash-code-style whenever writing, reviewing, refactoring, or fixing any shell script or sourced shell library, and when deciding how a script splits into functions, hands back results, handles failures, logs, parses its options, cleans up after itself, handles lists and files, or locates its own files.
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.2"
+  version: "0.0.3"
 ---
 
 # Bash Design Idioms Skill
@@ -29,7 +29,7 @@ Command substitution runs the function in a subshell. An `exit` inside it ends o
 
 ### 3. Library Files Define, Entry Scripts Act (HIGH)
 
-Reusable helpers live in a library file that only defines constants and functions; sourcing it has no other effect. An entry script sources the libraries it needs and does the work. Libraries sit in a directory of their own beside the scripts that use them, one library per concern: `tools/shlib/common_utils.sh`, `tools/shlib/progress_bar.sh`.
+Reusable helpers live in a library file that only defines constants and functions; sourcing it has no other effect. An entry script sources the libraries it needs and does the work. Libraries sit in a directory of their own beside the scripts that use them, one library per concern: `tools/shell_library/common_utilities.sh`, `tools/shell_library/progress_bar.sh`.
 
 ### 4. Know When Bash Is the Wrong Tool (HIGH)
 
@@ -47,11 +47,11 @@ When behaviour has to differ between Linux and macOS, assign the output of `unam
 
 An entry script sets `set -e`, `set -u`, `set -o pipefail` and `shopt -s inherit_errexit`, one per line, under its purpose line — below a file-wide shellcheck directive (bash-code-style Rule 13) or a version check (Rule 5) when the file has one. A failed command, an unset variable or a failed pipeline stage then stops the script instead of letting later steps run on a broken state. `inherit_errexit` keeps `set -e` in force inside a `$( )` assigned on a line of its own, which is where value-returning functions run (Rule 2); without it a failure there goes unnoticed.
 
-`set -e` is switched off inside anything run as a condition — after `if`, `while`, `until` or `!`, or on the left of `&&` or `||` — and that reaches into the functions and the `$( )` called there, `inherit_errexit` or not. A function called as `if ! run_the_tests; then` runs to its last command whatever failed on the way.
+`set -e` is switched off inside anything run as a condition — after `if`, `while`, `until` or `!`, or on the left of `&&` or `||` — and that reaches into the functions and the `$( )` called there, `inherit_errexit` or not. A function called as `if ! run_the_tests; then` runs to its last command whatever failed on the way. So a function that can be called that way, in an entry script or in a library, checks the commands whose failure matters itself (`build_the_image || return 1`) and reports failure with `return`.
 
-A command that is allowed to fail says so with an `if ! command; then` block that states what happens instead — not with `|| true`.
+A command that is allowed to fail says so. When something happens instead, that is an `if ! command; then` block. When nothing does, it is `|| true` with a comment above giving the reason the failure is harmless — `grep --count` exits 1 when nothing matches.
 
-A sourced library never sets shell options: they would change the caller's shell. Its functions cannot lean on the caller's `set -e` either: a library function checks the commands whose failure matters and reports failure with `return`. It never ends the script — no `exit` outside a `( … )` subshell (Rule 21) — because the entry script decides whether to stop.
+A sourced library never sets shell options: they would change the caller's shell. A library function never ends the script — no `exit` outside a `( … )` subshell (Rule 21) — because the entry script decides whether to stop.
 
 ### 8. Test the Command, Not `$?` (HIGH)
 
@@ -85,7 +85,7 @@ A command's stderr is discarded with `2>/dev/null` only where the script reports
 
 A function whose every line belongs on stderr carries a single `>&2` after its closing brace instead of one on each line, so a line added later cannot be forgotten. `show_help` serves both `-h` and mistakes, so there the caller redirects: `show_help >&2`.
 
-### 14. Required and Optional Values Through Parameter Expansion (HIGH)
+### 14. Required and Optional Values Through Parameter Expansion (CRITICAL)
 
 A required environment variable is read through `${NAME:?message}`, which stops the script with that message when the value is unset or empty: `BACKUP_DIRECTORY="${BACKUP_DIRECTORY:?Set BACKUP_DIRECTORY to the backup location}"`. A path handed to a recursive `rm` is expanded the same way — `rm --recursive --force "${BUILD_DIRECTORY:?}/output"` — so an empty variable stops the script instead of deleting from `/`.
 
@@ -161,9 +161,9 @@ Temporary files and directories are created with `mktemp` and removed by a clean
 
 Cleanup is trapped on `EXIT` alone. Bash runs the EXIT trap on a normal exit, on a failure under `set -e`, and when the script is interrupted or terminated. Adding `INT` or `TERM` to the list runs the cleanup twice, and in a script without `set -e` it lets the script carry on after Ctrl+C with its files already removed.
 
-### 20. Rewrite a File Through a Temporary File (HIGH)
+### 20. Rewrite a File Through a Temporary File (CRITICAL)
 
-A file is never read and written in the same pipeline: `sed … "${file}" > "${file}"` empties it before `sed` reads it. Write the result to a temporary file created beside the original (`mktemp "${file}.XXXXXX"`), copy the original's mode onto it (`chmod --reference="${file}" "${temporary_file}"`), and `mv` it over the original once the command has succeeded. A `mktemp` file starts with mode 600, and one under `/tmp` can sit on another filesystem, where `mv` is no longer an atomic rename.
+A file is never read and written in the same pipeline: `sed … "${file}" > "${file}"` empties it before `sed` reads it. Write the result to a temporary file created beside the original (`mktemp "${file}.XXXXXX"`), copy the original's mode onto it (`chmod --reference="${file}" "${temporary_file}"`), and `mv` it over the original once the command has succeeded. A `mktemp` file starts with mode 600, and one under `/tmp` can sit on another filesystem, where `mv` is no longer an atomic rename. An edit `sed` can make alone is `sed --in-place`, which does all of this itself.
 
 ### 21. Change Directory in a Subshell (HIGH)
 
