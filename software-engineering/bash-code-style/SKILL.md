@@ -4,7 +4,7 @@ description: Defines code style conventions for Bash. Use whenever writing, revi
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.1"
+  version: "0.0.2"
 ---
 
 # Bash Code Style Skill
@@ -19,7 +19,7 @@ Rule numbers and titles are stable identifiers — review agents cite them. Neve
 
 Names reveal intent and are searchable. Never use single-letter names or abbreviations — not for variables, constants, parameters, loop variables, or functions: `command_to_run`, not `cmd`; `SCRIPT_DIRECTORY`, not `SCRIPT_DIR`. A name also says what kind of thing it holds: `report_file` and `report_directory`, never `report` for both. A loop variable is the singular of the collection it walks: `for report_file in "${report_files[@]}"`.
 
-Functions are lower_snake verb phrases whose first word tells the role: `get_` hands back a value, `is_` and `has_` answer yes or no through the exit status, `check_` verifies a prerequisite, `run_` executes something, `log_` writes a message. A name long enough to read as a sentence is fine: `test_device_table_entries_have_state_field`.
+Functions are lower_snake verb phrases whose first word tells the role: `get_` hands back a value, `is_` and `has_` answer yes or no through the exit status, `check_` verifies a prerequisite, `run_` executes something, `log_` writes a message. Another verb is fine where it says more (`count_`, `show_`, `remove_`). A name long enough to read as a sentence is fine: `test_device_table_entries_have_state_field`.
 
 Never name a script or a function after a command that already exists (`test`, `logger`); `type -a name` shows whether one does.
 
@@ -27,7 +27,7 @@ Never name a script or a function after a command that already exists (`test`, `
 
 Every script and every sourced library starts with `#!/usr/bin/env bash`. Scripts are Bash, not POSIX sh: do not write for portability to `sh` or `dash`.
 
-The shebang line carries no options: the kernel hands everything after the interpreter path to `env` as one word, so `#!/usr/bin/env bash -e` asks for a program named `bash -e` and fails. Options are set with `set` inside the script.
+The shebang line carries no options: they are lost when the script is started as `bash script.sh`, and on Linux `#!/usr/bin/env bash -e` asks `env` for a program named `bash -e` and fails. Options are set with `set` inside the script.
 
 ### 3. Function Keyword Form (HIGH)
 
@@ -43,15 +43,15 @@ A `local` is visible to every function called from the one that declares it, so 
 
 ### 5. Braced, Quoted Expansion (HIGH)
 
-Variables expand as `"${variable}"` — braces and quotes, every time. Positional and special parameters stay unbraced: `"$1"`, `"$@"`, `$?`, `$#`.
+Variables expand as `"${variable}"` — braces and quotes, every time. Positional and special parameters stay unbraced — `"$1"`, `"$@"`, `$?`, `$#` — unless an expansion operator is applied (`"${1:-}"`).
 
-The one unquoted expansion is the pattern on the right of `==`, `!=` or `=~` inside `[[ ]]`: quoted, it is matched as literal text. Words that must stay separate go in an array (bash-design-idioms Rule 22), never in a string expanded unquoted.
+The one unquoted expansion is a variable that holds a pattern or a regex, on the right of `==`, `!=` or `=~` inside `[[ ]]`. Quoted, it is matched as literal text, so text that must match literally inside a pattern stays quoted: `*"${needle}"*`. Words that must stay separate go in an array (bash-design-idioms Rule 22), never in a string expanded unquoted.
 
 ### 6. Test Brackets (HIGH)
 
 Both `[ ]` and `[[ ]]` are in use for string and file tests. Do not rewrite a test from one form to the other. `[[ ]]` is required for pattern and regex matching, and for ordering strings with `<` or `>`, which `[ ]` takes as redirections.
 
-Equality is written `==`. An empty or non-empty check says so with `-z` or `-n`, never a bare `[[ "${value}" ]]`. A compound condition is separate brackets joined with `&&` or `||` — `[[ -z "${length}" ]] || [[ "${length}" == 'null' ]]` — never `-a` or `-o` inside one bracket. New numeric comparisons are written in `(( ))` (Rule 16).
+Equality is written `==`. An empty or non-empty check says so with `-z` or `-n`, never a bare `[[ "${value}" ]]`. A compound condition is separate brackets joined with `&&` or `||` — `[[ -z "${length}" ]] || [[ "${length}" == 'null' ]]` — never `-a` or `-o` inside one bracket. Numeric comparisons are written in `(( ))` (Rule 16).
 
 ### 7. Explicit Conditional Blocks (HIGH)
 
@@ -61,7 +61,7 @@ Choosing among several values is an `if`/`elif` ladder. `case` appears only wher
 
 ### 8. File Layout Under Section Banners (HIGH)
 
-A file opens with the shebang, the purpose line (Rule 20) and, in an entry script, the option lines of bash-design-idioms Rule 7. The rest is divided by banner comments: a line of dashes exactly 120 columns wide, the title centred, closed with `#`. The sections come in this order, and a section with nothing in it is left out:
+A file opens with the shebang, the purpose line (Rule 20), a file-wide shellcheck directive if it has one (Rule 13) and, in an entry script, the option lines of bash-design-idioms Rule 7. The rest is divided by banner comments: a line of dashes exactly 120 columns wide, the title centred, closed with `#`. The sections come in this order, and a section with nothing in it is left out:
 
 1. `Default Variables Definition` — values that depend on nothing else: the script's own location, literals.
 2. `Dependencies Definition` — the `source` lines.
@@ -80,12 +80,12 @@ set -o pipefail
 shopt -s inherit_errexit
 
 # ------------------------------------------- Default Variables Definition ------------------------------------------- #
-SCRIPT_PATH=$(readlink -f "${BASH_SOURCE[0]}")
+SCRIPT_PATH=$(readlink --canonicalize "${BASH_SOURCE[0]}")
 SCRIPT_DIRECTORY=$(dirname "${SCRIPT_PATH}")
 MAXIMUM_REPORT_AGE_IN_DAYS=30
 
 # --------------------------------------------- Dependencies Definition ---------------------------------------------- #
-# shellcheck source=shlib/common_utils.sh
+# shellcheck source=SCRIPTDIR/shlib/common_utils.sh
 source "${SCRIPT_DIRECTORY}/shlib/common_utils.sh"
 
 # ---------------------------------------- Configuration Variables Definition ---------------------------------------- #
@@ -102,7 +102,7 @@ function count_expired_reports() {
 	local maximum_age_in_days="$2"
 	local expired_report_count
 
-	expired_report_count=$(find "${report_directory}" -type f -mtime "+${maximum_age_in_days}" | wc -l)
+	expired_report_count=$(find "${report_directory}" -type f -mtime "+${maximum_age_in_days}" | wc --lines)
 
 	printf '%s\n' "${expired_report_count}"
 }
@@ -118,7 +118,7 @@ Every function carries a `#` comment block directly above it: one line saying wh
 
 ### 10. Comments Label Steps and Carry Reasons (HIGH)
 
-A body with several phases gets a short comment above each phase (`# Gather arguments info`, `# Step 2: Pick a device to test`). Every other comment carries what the code cannot: a reason, a constraint, a domain fact — why a failing check is skipped silently on one platform, which bits of a tool's exit status are fatal and why.
+A body with several phases gets a short comment above each phase (`# Gather the arguments`, `# Step 2: Pick a device to test`). Every other comment carries what the code cannot: a reason, a constraint, a domain fact — why a failing check is skipped silently on one platform, which bits of a tool's exit status are fatal and why.
 
 Never restate the command below the comment, with one exception: where Bash's own syntax hides what a line does (a `${name##*/}`-style expansion, an indirect `${!name}`), say what it yields.
 
@@ -128,7 +128,7 @@ Indent with tabs, one per level. A wrapped command continues on the next line af
 
 ### 12. Source Libraries by Script-Relative Path (HIGH)
 
-Include another file with `source`, not `.`, by a path built from the script's own directory, with a `# shellcheck source=` hint on the line above so shellcheck can follow it. The `Dependencies Definition` section of Rule 8 shows the form.
+Include another file with `source`, not `.`, by a path built from the script's own directory, with a `# shellcheck source=SCRIPTDIR/<path>` hint on the line above: shellcheck, run with `--external-sources`, then follows the file from whatever directory it is started in. The `Dependencies Definition` section of Rule 8 shows the form.
 
 ### 13. Targeted Shellcheck Directives (HIGH)
 
