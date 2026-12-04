@@ -4,7 +4,7 @@ description: Bash design idioms. Use when designing a new shell script or source
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.1"
+  version: "0.0.2"
 ---
 
 # Bash Design Idioms Skill
@@ -17,11 +17,11 @@ Rule numbers and titles are stable identifiers — review agents cite them. Neve
 
 ### 1. One Job per Function (CRITICAL)
 
-A function does one thing and its name says which. A check that asserts one fact is one function; a script that makes five checks has five functions and an entry point that reads as the list of steps. When a function needs "and" in its name, split it.
+A function does one thing and its name says which. A check that asserts one fact is one function; a script that makes five checks has five functions and a `Main` section that reads as the list of steps. When a function needs "and" in its name, split it.
 
 ### 2. Data on Stdout, Outcome as Exit Status (CRITICAL)
 
-A function that computes a value writes it with `printf '%s\n' "${value}"`, and the caller captures it with command substitution. `echo` is not used for data: a value that begins with `-n` or `-e` is swallowed as an option. A function that answers a question or performs a check returns 0 or 1. Functions do not hand results back through global variables.
+A function that computes a value writes it with `printf '%s\n' "${value}"`, and the caller captures it with command substitution. `echo` is not used for data: a value that is exactly `-n`, `-e` or `-E` is taken as an option and never printed. A function that answers a question or performs a check returns 0 or 1. Functions do not hand results back through global variables.
 
 Stdout is the return channel, so a function that returns a value writes nothing else there: the commands it calls have their stdout redirected away, and its messages go through the logging helper (Rule 11), which writes to stderr.
 
@@ -37,19 +37,21 @@ Bash is for gluing commands together, and for anything that must change the stat
 
 ### 5. Know Which Bash the Script Runs On (HIGH)
 
-Associative arrays, `mapfile`, `${name,,}` and `${name^^}`, and `printf '%(…)T'` need Bash 4 or later, `inherit_errexit` needs 4.4, and the Bash that macOS ships is 3.2. A script that must run there either stays within 3.2 — leaving out those features, the `shopt` line of Rule 7 included — or checks `BASH_VERSINFO` on its first lines and stops with a message naming the version it needs.
+Associative arrays, `mapfile`, `${name,,}` and `${name^^}` need Bash 4, `printf '%(…)T'` needs 4.2, and `inherit_errexit`, `mapfile -d` and expanding an empty array under `set -u` need 4.4. The Bash that macOS ships is 3.2. A script that must run there either stays within 3.2 — leaving out those features, the `shopt` line of Rule 7 included — or checks `BASH_VERSINFO` above its option lines and stops with a message naming the version it needs.
 
 ### 6. Branch per Platform on uname (MEDIUM)
 
-When behaviour has to differ between Linux and macOS, branch on `$(uname -s)` (`Linux`, `Darwin`), and stop with an error on a system the script does not handle.
+When behaviour has to differ between Linux and macOS, assign the output of `uname -s` to a variable (Rule 9) and branch on it (`Linux`, `Darwin`), and stop with an error on a system the script does not handle.
 
 ### 7. Entry Scripts Fail Fast (CRITICAL)
 
-An entry script sets `set -e`, `set -u`, `set -o pipefail` and `shopt -s inherit_errexit`, one per line, directly under its purpose line. A failed command, an unset variable or a failed pipeline stage then stops the script instead of letting later steps run on a broken state. `inherit_errexit` keeps `set -e` in force inside `$( )`, which is where value-returning functions run (Rule 2); without it a failure there goes unnoticed.
+An entry script sets `set -e`, `set -u`, `set -o pipefail` and `shopt -s inherit_errexit`, one per line, under its purpose line — below a file-wide shellcheck directive (bash-code-style Rule 13) or a version check (Rule 5) when the file has one. A failed command, an unset variable or a failed pipeline stage then stops the script instead of letting later steps run on a broken state. `inherit_errexit` keeps `set -e` in force inside a `$( )` assigned on a line of its own, which is where value-returning functions run (Rule 2); without it a failure there goes unnoticed.
+
+`set -e` is switched off inside anything run as a condition — after `if`, `while`, `until` or `!`, or on the left of `&&` or `||` — and that reaches into the functions and the `$( )` called there, `inherit_errexit` or not. A function called as `if ! run_the_tests; then` runs to its last command whatever failed on the way.
 
 A command that is allowed to fail says so with an `if ! command; then` block that states what happens instead — not with `|| true`.
 
-A sourced library never sets shell options: they would change the caller's shell. Its functions cannot lean on the caller's `set -e` either, which is switched off inside any function called as a condition (`if check_tool_installed; then`). A library function checks the commands whose failure matters and reports failure with `return`. It never calls `exit`: the entry script decides whether to stop.
+A sourced library never sets shell options: they would change the caller's shell. Its functions cannot lean on the caller's `set -e` either: a library function checks the commands whose failure matters and reports failure with `return`. It never ends the script — no `exit` outside a `( … )` subshell (Rule 21) — because the entry script decides whether to stop.
 
 ### 8. Test the Command, Not `$?` (HIGH)
 
@@ -59,11 +61,11 @@ When the status value itself is needed, capture it on the same line: `tests_stat
 
 ### 9. Assign a Command Substitution Before Using It (HIGH)
 
-A command substitution is assigned to a variable on a line of its own before the value is used. Written as an argument (`cd "$(get_build_directory)/output"`) or on a `local`, `readonly` or `export` line, its failure is masked, and the outer command runs with an empty value.
+A command substitution is assigned to a variable on a line of its own before the value is used. Written as an argument (`cd "$(get_build_directory)/output"`) or on a `local`, `readonly` or `export` line, its failure is masked, and the outer command runs with an empty or partial value.
 
 ### 10. No grep --quiet at the End of a pipefail Pipeline (HIGH)
 
-Under `pipefail`, a pipeline does not end in `grep --quiet`: `grep` stops reading at the first match, the command feeding it is killed by the closed pipe, and the match is reported as a failure. Feed `grep` by redirection instead: `grep --quiet "${pattern}" <<< "${text}"` or `grep --quiet "${pattern}" < <(command)`.
+Under `pipefail`, a pipeline does not end in `grep --quiet`: `grep` stops reading at the first match, a command still writing to it is killed by the closed pipe, and the match is reported as a failure. It happens only when the output is long enough, so a small test passes. Capture the output first (Rule 9) and feed `grep` with a here-string: `grep --quiet "${pattern}" <<< "${output}"`.
 
 ### 11. Log Through One Leveled Helper (HIGH)
 
@@ -85,7 +87,7 @@ A function whose every line belongs on stderr carries a single `>&2` after its c
 
 ### 14. Required and Optional Values Through Parameter Expansion (HIGH)
 
-A required environment variable is read through `${NAME:?message}`, which stops the script with that message when the value is unset or empty: `BACKUP_DIRECTORY="${BACKUP_DIRECTORY:?Set BACKUP_DIRECTORY to the backup location}"`. A path handed to `rm -rf` is expanded the same way — `rm -rf "${BUILD_DIRECTORY:?}/output"` — so an empty variable stops the script instead of deleting from `/`.
+A required environment variable is read through `${NAME:?message}`, which stops the script with that message when the value is unset or empty: `BACKUP_DIRECTORY="${BACKUP_DIRECTORY:?Set BACKUP_DIRECTORY to the backup location}"`. A path handed to a recursive `rm` is expanded the same way — `rm --recursive --force "${BUILD_DIRECTORY:?}/output"` — so an empty variable stops the script instead of deleting from `/`.
 
 An optional value gets its default where it is copied into its named variable: `local report_count="${1:-10}"`. Under `set -u`, a parameter that may be absent is always read with a default, `"${1:-}"`.
 
@@ -93,7 +95,7 @@ Arguments the user must supply are not guarded this way; they are checked after 
 
 ### 15. Options Through getopts, Help Through show_help (HIGH)
 
-A script that takes options parses them with `getopts` in a `while` loop, with the option string starting with `:` so the script reports mistakes itself. `-h` prints the usage from a `show_help` function and exits 0. An unknown option and an option missing its value each log the mistake, print the usage to stderr, and exit 1.
+A script that takes options parses them with `getopts` in a `while` loop, with the option string starting with `:` so the script reports mistakes itself. A variable an option sets gets its default in the Default Variables section, so it is never unset when the option is absent. `-h` prints the usage from a `show_help` function and exits 0. An unknown option and an option missing its value each log the mistake, print the usage to stderr, and exit 1.
 
 Positional arguments are read only after the loop and `shift $((OPTIND - 1))`; read earlier, `$1` is still an option. The arguments the user must supply are then checked in one block before any work is done, with the same message, usage and exit 1. What the options and the help text should say is general-cli-design.
 
@@ -108,12 +110,12 @@ while getopts ':c:h' option; do
 			exit 0
 			;;
 		\?)
-			log_message error "Unknown option: -${OPTARG}"
+			log_message error "Unknown option: '-${OPTARG}'"
 			show_help >&2
 			exit 1
 			;;
 		:)
-			log_message error "Option -${OPTARG} needs a value"
+			log_message error "Option '-${OPTARG}' needs a value"
 			show_help >&2
 			exit 1
 			;;
@@ -136,6 +138,7 @@ REPORT_DIRECTORY="$1"
 ```bash
 # Print how the script is called.
 function show_help() {
+	# ${0##*/} is the script's file name without its directory.
 	cat <<-END_OF_HELP
 		usage: ${0##*/} [-c <report_count>] [-h] <report_directory>
 		  -c  Number of reports to keep (default: 10)
@@ -146,21 +149,21 @@ function show_help() {
 
 ### 17. Check Required Tools Before Use (HIGH)
 
-A script checks for the external tools it needs before it does any work, in a `check_` function: `if ! command -v jq &>/dev/null; then`, followed by an error that names the tool and how to install it, and a non-zero exit. Use `command -v`, never `which`.
+A script checks for the external tools it needs before it does any work, in a `check_` function: `if ! command -v jq &>/dev/null; then`, followed by an error that names the tool and how to install it, and `return 1`, which stops an entry script that calls the function bare. Use `command -v`, never `which`.
 
 ### 18. Resolve Paths From the Script's Location (HIGH)
 
-A script finds its neighbours from its own location, never from the caller's working directory: `SCRIPT_PATH=$(readlink -f "${BASH_SOURCE[0]}")`, then `SCRIPT_DIRECTORY=$(dirname "${SCRIPT_PATH}")`. `${BASH_SOURCE[0]}` is correct both when the file is run and when it is sourced; `$0` is not. A sourced library that needs its own location stores it under a name of its own (`PROGRESS_BAR_DIRECTORY`), so it does not overwrite the caller's `SCRIPT_DIRECTORY`.
+A script finds its neighbours from its own location, never from the caller's working directory: `SCRIPT_PATH=$(readlink --canonicalize "${BASH_SOURCE[0]}")`, then `SCRIPT_DIRECTORY=$(dirname "${SCRIPT_PATH}")`. `${BASH_SOURCE[0]}` is correct both when the file is run and when it is sourced; `$0` is not. A sourced library that needs its own location stores it under a name of its own (`PROGRESS_BAR_DIRECTORY`), so it does not overwrite the caller's `SCRIPT_DIRECTORY`. macOS has the option only in its short form, `readlink -f`, and only from 12.3.
 
 ### 19. Temporary Files Are Removed by an EXIT Trap (HIGH)
 
-Temporary files and directories are created with `mktemp` and removed by a cleanup function registered once: `trap remove_temporary_files EXIT`. The cleanup function removes only what exists. Where a command only needs a file to read, give it `<(command)` and create no file at all.
+Temporary files and directories are created with `mktemp` and removed by a cleanup function registered once: `trap remove_temporary_files EXIT`. The cleanup function removes only what exists, and reads each path with a default (`"${TEMPORARY_DIRECTORY:-}"`), because under `set -u` the trap can fire before the path is assigned. Where a command only needs a file to read, give it `<(command)` and create no file at all.
 
-`EXIT` is the only signal to trap. Bash runs the EXIT trap on a normal exit, on a failure under `set -e`, and when the script is interrupted or terminated. Adding `INT` or `TERM` to the list runs the cleanup twice, and in a script without `set -e` it lets the script carry on after Ctrl+C with its files already removed.
+Cleanup is trapped on `EXIT` alone. Bash runs the EXIT trap on a normal exit, on a failure under `set -e`, and when the script is interrupted or terminated. Adding `INT` or `TERM` to the list runs the cleanup twice, and in a script without `set -e` it lets the script carry on after Ctrl+C with its files already removed.
 
 ### 20. Rewrite a File Through a Temporary File (HIGH)
 
-A file is never read and written in the same pipeline: `sed … "${file}" > "${file}"` empties it before `sed` reads it. Write the result to a `mktemp` file and `mv` it over the original once the command has succeeded.
+A file is never read and written in the same pipeline: `sed … "${file}" > "${file}"` empties it before `sed` reads it. Write the result to a temporary file created beside the original (`mktemp "${file}.XXXXXX"`), copy the original's mode onto it (`chmod --reference="${file}" "${temporary_file}"`), and `mv` it over the original once the command has succeeded. A `mktemp` file starts with mode 600, and one under `/tmp` can sit on another filesystem, where `mv` is no longer an atomic rename.
 
 ### 21. Change Directory in a Subshell (HIGH)
 
@@ -170,7 +173,7 @@ Commands that must run in another directory go in a `( … )` subshell whose fir
 
 ### 22. Lists and Arguments Live in Arrays (HIGH)
 
-A list is an array, expanded as `"${array[@]}"`: file names, the output lines of a command (`mapfile -t report_files < <(find …)`), the arguments of a command being built up (`curl_arguments+=(--silent)`, then `curl "${curl_arguments[@]}"`). Never keep a list in a space-separated string, and never build a command line in a string to expand unquoted: an element with a space in it splits in two.
+A list is an array, expanded as `"${array[@]}"`: file names, the paths `find` prints (`mapfile -d '' -t report_files < <(find … -print0)`), the arguments of a command being built up (`curl_arguments+=(--silent)`, then `curl "${curl_arguments[@]}"`). Never keep a list in a space-separated string, and never build a command line in a string to expand unquoted: an element with a space in it splits in two.
 
 ### 23. Array Membership Through a Loop Helper (HIGH)
 
@@ -179,6 +182,8 @@ Whether a value is in an array is answered by a helper that walks the elements a
 ### 24. Feed Loops by Redirection, Not a Pipe (HIGH)
 
 A loop that sets variables the script reads afterwards takes its input by redirection: `done < "${file}"` for a file, `done < <(command)` for a command's output. Every stage of a pipeline runs in a subshell, so in `command | while read …` whatever the loop assigned is gone when it ends, with no error. Never loop over `$(command)` either: `for line in $(cat "${file}")` walks words, not lines.
+
+The status of a command inside `<( )` is never seen, by `set -e` or by `pipefail`, here or in a `mapfile` (Rule 22). When its failure matters, capture the output first (Rule 9) and feed the loop from the variable (Rule 31), skipping the loop when the variable is empty: a here-string of an empty value still delivers one empty line.
 
 ### 25. Read Lines With the Safe read Form (HIGH)
 
@@ -194,19 +199,19 @@ A glob handed to a command starts with a path — `rm ./*.tmp`, `for report_file
 
 ### 28. Null-Delimit find Into xargs (HIGH)
 
-When `find` can do the work itself (`-delete`), let it, and try the expression with `-print` first. `find` output piped into `xargs` is always null-delimited: `find … -print0 | xargs -0 …`. Without it, a space or a newline in a file name splits one path into several arguments.
+When `find` can do the work itself (`-delete`), let it, and try the expression with `-print` first. `find` output piped into `xargs` is always null-delimited: `find … -print0 | xargs --null …`. Without it, a space or a newline in a file name splits one path into several arguments.
 
 ### 29. Change IFS for One Command or One Function Only (HIGH)
 
-Never assign `IFS` at script level: every later word split, `read` and `"${array[*]}"` changes behaviour far from the assignment. Set it for a single command by prefixing the command (`IFS=':' read -r user_name password_field user_id`), or for a single function with `local IFS`.
+Never assign `IFS` at script level: every later word split, `read` and `"${array[*]}"` changes behaviour far from the assignment. Set it for a single command by prefixing the command (`IFS=':' read -r user_name password_field user_id`), or for a single function by declaring it there with its value: `local IFS=','`.
 
 ### 30. Strings Through Parameter Expansion, Files Through Commands (MEDIUM)
 
-Work on a string that is already in a variable is done with parameter expansion and `[[ ]]` — `${path##*/}`, `${name,,}`, `[[ "${text}" == *"${needle}"* ]]` — not by piping it through `sed`, `cut`, `basename` or `grep`, each of which is a new process per call. External commands are for files and streams. An expansion a reader would have to look up gets a comment (bash-code-style Rule 10).
+Work on a string that is already in a variable is done with parameter expansion and `[[ ]]` — `${path##*/}`, `${name,,}`, `[[ "${text}" == *"${needle}"* ]]` — not by piping it through `sed`, `cut`, `basename` or `grep`, each of which is a new process per call. External commands are for files and streams.
 
 ### 31. Feed a Variable With a Here-String (MEDIUM)
 
-A value already in a variable reaches a command's stdin through a here-string — `jq --raw-output '.status // empty' <<< "${output}"` — not through `echo "${output}" |`, which mangles a value that starts with `-n` and adds a process.
+A value already in a variable reaches a command's stdin through a here-string — `jq --raw-output '.status // empty' <<< "${output}"` — not through `echo "${output}" |`, which adds a process and is not safe for data (Rule 2).
 
 ### 32. No eval (HIGH)
 
