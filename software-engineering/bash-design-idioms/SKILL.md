@@ -4,7 +4,7 @@ description: Defines design idioms for Bash. Use alongside bash-code-style whene
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.4"
+  version: "0.0.5"
 ---
 
 # Bash Design Idioms Skill
@@ -21,7 +21,7 @@ A function does one thing and its name says which. A check that asserts one fact
 
 ### 2. Data on Stdout, Outcome as Exit Status (CRITICAL)
 
-A function that computes a value writes it with `printf '%s\n' "${value}"`, and the caller captures it with command substitution. `echo` is not used for data: a value that is exactly `-n`, `-e` or `-E` is taken as an option and never printed. A function that answers a question or performs a check returns 0 or 1. Functions do not hand results back through global variables.
+A function that computes a value writes it with `printf '%s\n' "${value}"`, and the caller captures it with command substitution. `echo` is not used for data: a value made only of `echo`'s option letters (`-n`, `-e`, `-ne`) is taken as options and never printed. A function that answers a question or performs a check returns 0 or 1. Functions do not hand results back through global variables.
 
 Stdout is the return channel, so a function that returns a value writes nothing else there: the commands it calls have their stdout redirected away, and its messages go through the logging helper (Rule 11), which writes to stderr.
 
@@ -37,7 +37,7 @@ Bash is for gluing commands together, and for anything that must change the stat
 
 ### 5. Know Which Bash the Script Runs On (HIGH)
 
-Associative arrays, `mapfile`, `${name,,}` and `${name^^}` need Bash 4, `printf '%(…)T'` needs 4.2, and `inherit_errexit`, `mapfile -d` and expanding an empty array under `set -u` need 4.4. The Bash that macOS ships is 3.2. A script that must run there either stays within 3.2 — leaving out those features, the `shopt` line of Rule 7 included — or checks `BASH_VERSINFO` above its option lines and stops with a message naming the version it needs.
+Associative arrays, `mapfile`, `${name,,}` and `${name^^}` need Bash 4, `printf '%(…)T'` needs 4.2, and `inherit_errexit`, `mapfile -d` and expanding an empty array under `set -u` need 4.4. The Bash that macOS ships is 3.2. A script that must run there either stays within 3.2 — leaving out those features, the `shopt` line of Rule 7 included — or checks `BASH_VERSINFO` above its option lines and stops with a message naming the version it needs, printed with `printf` to stderr because no library is sourced yet.
 
 ### 6. Branch per Platform on uname (MEDIUM)
 
@@ -45,7 +45,7 @@ When behaviour has to differ between Linux and macOS, assign the output of `unam
 
 ### 7. Entry Scripts Fail Fast (CRITICAL)
 
-An entry script sets `set -e`, `set -u`, `set -o pipefail` and `shopt -s inherit_errexit`, one per line, under its purpose line — below a file-wide shellcheck directive (bash-code-style Rule 13) or a version check (Rule 5) when the file has one. A failed command, an unset variable or a failed pipeline stage then stops the script instead of letting later steps run on a broken state. `inherit_errexit` keeps `set -e` in force inside a `$( )` assigned on a line of its own, which is where value-returning functions run (Rule 2); without it a failure there goes unnoticed.
+An entry script sets `set -e`, `set -u`, `set -o pipefail` and `shopt -s inherit_errexit`, one per line — deliberately not the combined `set -euo pipefail`. The lines sit under the purpose line, below a file-wide shellcheck directive (bash-code-style Rule 13) or a version check (Rule 5) when the file has one. A failed command, an unset variable or a failed pipeline stage then stops the script instead of letting later steps run on a broken state. `inherit_errexit` keeps `set -e` in force inside a `$( )` assigned on a line of its own, which is where value-returning functions run (Rule 2); without it a failure there goes unnoticed.
 
 `set -e` is switched off inside anything run as a condition — after `if`, `while`, `until` or `!`, or on the left of `&&` or `||` — and that reaches into the functions and the `$( )` called there, `inherit_errexit` or not. A function called as `if ! run_the_tests; then` runs to its last command whatever failed on the way. So a function that can be called that way, in an entry script or in a library, checks the commands whose failure matters itself (`build_the_image || return 1`) and reports failure with `return`.
 
@@ -69,7 +69,7 @@ Under `pipefail`, a pipeline does not end in `grep --quiet`: `grep` stops readin
 
 ### 11. Log Through One Leveled Helper (HIGH)
 
-Status and error messages go through a logging helper that takes a level and a message — `log_message info "Installing dependencies..."` — and stamps each line with the UTC time in ISO-8601 and the level. The helper writes to stderr, formats with `printf` using a single-quoted format and the message passed as an argument, never inside the format, and emits colour codes only when stderr is a terminal (`[[ -t 2 ]]`).
+Status and error messages go through a logging helper that takes a level and a message — `log_message info 'Installing dependencies...'` — and stamps each line with the UTC time in ISO-8601 and the level. The helper writes to stderr, formats with `printf` using a single-quoted format and the message passed as an argument, never inside the format, and emits colour codes only when stderr is a terminal (`[[ -t 2 ]]`).
 
 When the project already has an output helper, use it, and do not add a second one beside it.
 
@@ -183,11 +183,11 @@ Whether a value is in an array is answered by a helper that walks the elements a
 
 A loop that sets variables the script reads afterwards takes its input by redirection: `done < "${file}"` for a file, `done < <(command)` for a command's output. Every stage of a pipeline runs in a subshell, so in `command | while read …` whatever the loop assigned is gone when it ends, with no error. Never loop over `$(command)` either: `for line in $(cat "${file}")` walks words, not lines.
 
-The status of a command inside `<( )` is never seen, by `set -e` or by `pipefail`, here or in a `mapfile` (Rule 22). When its failure matters, capture the output first (Rule 9) and feed the loop from the variable (Rule 31), skipping the loop when the variable is empty: a here-string of an empty value still delivers one empty line.
+The status of a command inside `<( )` is never seen, by `set -e` or by `pipefail`, here or in a `mapfile` (Rule 22). When its failure matters and the output is lines, capture the output first (Rule 9) and feed the loop or the `mapfile` from the variable (Rule 31), skipping it when the variable is empty: a here-string of an empty value still delivers one empty line. Null-delimited output cannot be captured this way, because a command substitution drops the null bytes.
 
 ### 25. Read Lines With the Safe read Form (HIGH)
 
-A file is read line by line with `while IFS="" read -r line || [[ -n "${line}" ]]; do … done < "${file}"`. A bare `read line` drops a last line that has no trailing newline, interprets backslashes, and strips leading and trailing whitespace.
+A file is read line by line with `while IFS='' read -r line || [[ -n "${line}" ]]; do … done < "${file}"`. A bare `read line` drops a last line that has no trailing newline, interprets backslashes, and strips leading and trailing whitespace.
 
 ### 26. Glob Loops Skip the No-Match Case (HIGH)
 
@@ -207,7 +207,7 @@ Never assign `IFS` at script level: every later word split, `read` and `"${array
 
 ### 30. Strings Through Parameter Expansion, Files Through Commands (MEDIUM)
 
-Work on a string that is already in a variable is done with parameter expansion and `[[ ]]` — `${path##*/}`, `${name,,}`, `[[ "${text}" == *"${needle}"* ]]` — not by piping it through `sed`, `cut`, `basename` or `grep`, each of which is a new process per call. External commands are for files and streams.
+Work on a string that is already in a variable is done with parameter expansion and `[[ ]]` — `${path##*/}`, `${name,,}`, `[[ "${text}" == *"${needle}"* ]]` — not by piping it through `sed`, `cut`, `basename` or `grep`, each of which is a new process per call. External commands are for files, streams, and captured multi-line output that needs a line-oriented tool (Rule 10). `dirname` on the script's own path (Rule 18) is the exception.
 
 ### 31. Feed a Variable With a Here-String (MEDIUM)
 
