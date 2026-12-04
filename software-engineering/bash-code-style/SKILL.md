@@ -4,7 +4,7 @@ description: Defines code style conventions for Bash. Use whenever writing, revi
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.5"
+  version: "0.0.6"
 ---
 
 # Bash Code Style Skill
@@ -37,7 +37,7 @@ Functions are declared `function name() {` — keyword, parentheses, brace on th
 
 Script-level values are `UPPER_SNAKE_CASE` constants, written as plain assignments. Do not add `readonly`; this is deliberate: it makes a library fail when sourced twice, and stops an option from overwriting its default. Uppercase names share a namespace with environment variables and with Bash's own variables, so never pick a name either already defines (`PATH`, `USER`, `HOSTNAME`, `LINES`, `SECONDS`, `UID`, `RANDOM`). In a library, prefix them with the library's domain (`PROGRESS_BAR_WIDTH`), because a sourced file also shares one namespace with its caller.
 
-Inside a function every variable is a lowercase `local`, declared one per line at the top of the function — loop variables included, because an undeclared one overwrites the caller's variable of the same name. Each positional parameter is copied into a named local on the first lines, so the body never reads `$1`. A value that comes from a command substitution is declared first and assigned on the next line (bash-design-idioms Rule 9 gives the reason).
+Inside a function every variable is a lowercase `local`, declared one per line at the top of the function — loop variables included, because an undeclared one overwrites the caller's variable of the same name. Each positional parameter is copied into a named local on the first lines, so the body never reads `$1`. A value that comes from a command substitution is declared at the top and assigned on a line of its own (bash-design-idioms Rule 9 gives the reason).
 
 A `local` is visible to every function called from the one that declares it, so a helper reads only what it was passed.
 
@@ -45,7 +45,7 @@ A `local` is visible to every function called from the one that declares it, so 
 
 Variables expand as `"${variable}"` — braces and quotes, every time. Positional and special parameters stay unbraced — `"$1"`, `"$@"`, `$?`, `$#` — unless an expansion operator is applied (`"${1:-}"`). Inside `(( ))` an expansion that needs its `$` is written unquoted: `(( ${#report_files[@]} == 0 ))`.
 
-The one unquoted expansion is a variable that holds a pattern or a regex, on the right of `==`, `!=` or `=~` inside `[[ ]]`. Quoted, it is matched as literal text, so text that must match literally inside a pattern stays quoted: `*"${needle}"*`. Words that must stay separate go in an array (bash-design-idioms Rule 22), never in a string expanded unquoted.
+A command substitution or `$(( ))` on the right of an assignment is written unquoted. Outside `(( ))`, the one variable expanded unquoted is one that holds a pattern or a regex, on the right of `==`, `!=` or `=~` inside `[[ ]]`. Quoted, it is matched as literal text, so text that must match literally inside a pattern stays quoted: `*"${needle}"*`. For `==` and `!=` shellcheck reports SC2053: silence it (Rule 13), never quote the variable to clear it. Words that must stay separate go in an array (bash-design-idioms Rule 22), never in a string expanded unquoted.
 
 ### 6. Test Brackets (HIGH)
 
@@ -55,13 +55,13 @@ Equality is written `==`. An empty or non-empty check says so with `-z` or `-n`,
 
 ### 7. Explicit Conditional Blocks (HIGH)
 
-Branching is an `if` block with `then` on the `if` line, and a function leaves early with `return` as soon as its answer is known. `&&` and `||` join conditions, and `||` may guard one command (`cd "${TOP_DIRECTORY}" || exit 1`); neither replaces an `if` block, so `[[ -f "${file}" ]] && process "${file}"` is written as a block.
+Branching is an `if` block with `then` on the `if` line, and a function leaves early with `return` as soon as its answer is known. `&&` and `||` join conditions. `||` may also follow one command to leave (`cd "${TOP_DIRECTORY}" || exit 1`, `|| return 1`), to keep its status (bash-design-idioms Rule 8) or to mark a harmless failure (bash-design-idioms Rule 7). Neither replaces an `if` block, so `[[ -f "${file}" ]] && process "${file}"` is written as a block.
 
 Choosing among several values is an `if`/`elif` ladder. `case` appears only where `getopts` hands over an option (bash-design-idioms Rule 15).
 
 ### 8. File Layout Under Section Banners (HIGH)
 
-A file opens with the shebang, the purpose line (Rule 20), a file-wide shellcheck directive if it has one (Rule 13) and, in an entry script, a Bash version check if it needs one (bash-design-idioms Rule 5) followed by the option lines of bash-design-idioms Rule 7. The rest is divided by banner comments, each exactly 120 columns wide: `# `, dashes, the title, dashes, ` #`, with the title centred and the extra dash on the right when they do not split evenly. The sections come in this order, and a section with nothing in it is left out:
+A file opens with these lines in this order, the optional ones only when the file has them: the shebang; the purpose line (Rule 20); a file-wide shellcheck directive (Rule 13); in an entry script, a Bash version check (bash-design-idioms Rule 5), then the option lines (bash-design-idioms Rule 7). The rest is divided by banner comments, each exactly 120 columns wide: `# `, dashes, a space, the title, a space, dashes, ` #`, with the title centred and the extra dash on the right when they do not split evenly. The sections come in this order, and a section with nothing in it is left out:
 
 1. `Default Variables Definition` — values that depend on nothing else: the script's own location, literals.
 2. `Dependencies Definition` — the `source` lines.
@@ -100,11 +100,11 @@ REPORT_DIRECTORY="${REPORT_DIRECTORY:-${SCRIPT_DIRECTORY}/reports}"
 function count_expired_reports() {
 	local report_directory="$1"
 	local maximum_age_in_days="$2"
-	local expired_report_count
+	local report_count
 
-	expired_report_count=$(find "${report_directory}" -type f -mtime "+${maximum_age_in_days}" | wc --lines)
+	report_count=$(find "${report_directory}" -type f -mtime "+${maximum_age_in_days}" | wc --lines) || return 1
 
-	printf '%s\n' "${expired_report_count}"
+	printf '%s\n' "${report_count}"
 }
 
 # ------------------------------------------------------- Main ------------------------------------------------------- #
@@ -156,7 +156,7 @@ Do not write an arithmetic statement on a line of its own — `(( retry_count++ 
 
 ### 17. Single Quotes for Literal Strings (MEDIUM)
 
-A string with nothing to expand is single-quoted; double quotes say an expansion is intended. That covers `printf` formats, whose values are passed as arguments (`printf '%s: %s\n' "${level}" "${message}"`), and here-document markers, where `<<'MARKER'` keeps the body literal. Option names, numbers and one-word arguments such as a log level (`log_message info`) stay bare.
+A string with nothing to expand is single-quoted; double quotes say an expansion is intended. That covers `printf` formats, whose values are passed as arguments (`printf '%s: %s\n' "${level}" "${message}"`), and here-document markers, where `<<'MARKER'` keeps the body literal. Option names, numbers, paths, and keyword arguments such as a log level or a signal name (`log_message info`, `trap … EXIT`) stay bare; a value that is compared, printed or used as a separator is quoted (`== 'null'`, `IFS=':'`).
 
 ### 18. Long Options for External Commands (MEDIUM)
 
