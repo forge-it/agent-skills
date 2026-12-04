@@ -4,12 +4,12 @@ description: Defines code style conventions for Bash. Use whenever writing, revi
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.4"
+  version: "0.0.5"
 ---
 
 # Bash Code Style Skill
 
-House conventions for Bash. Several rules deliberately differ from mainstream shell habits (the `function` keyword, top-level code under a `Main` banner instead of a `main` function, `source` instead of `.`, tabs) — follow them even when a formatter default or your instinct says otherwise. These rules cover how a script reads; how it hands back results, handles failures and logs is bash-design-idioms.
+House conventions for Bash. Several rules deliberately differ from mainstream shell habits (the `function` keyword, top-level code under a `Main` banner instead of a `main` function, `if`/`elif` ladders instead of `case`, no `readonly`, `source` instead of `.`, tabs) — follow them even when a formatter default or your instinct says otherwise. These rules cover how a script reads; how it hands back results, handles failures and logs is bash-design-idioms.
 
 Rule numbers and titles are stable identifiers — review agents cite them. Never renumber; add new rules at the end.
 
@@ -43,7 +43,7 @@ A `local` is visible to every function called from the one that declares it, so 
 
 ### 5. Braced, Quoted Expansion (HIGH)
 
-Variables expand as `"${variable}"` — braces and quotes, every time. Positional and special parameters stay unbraced — `"$1"`, `"$@"`, `$?`, `$#` — unless an expansion operator is applied (`"${1:-}"`).
+Variables expand as `"${variable}"` — braces and quotes, every time. Positional and special parameters stay unbraced — `"$1"`, `"$@"`, `$?`, `$#` — unless an expansion operator is applied (`"${1:-}"`). Inside `(( ))` an expansion that needs its `$` is written unquoted: `(( ${#report_files[@]} == 0 ))`.
 
 The one unquoted expansion is a variable that holds a pattern or a regex, on the right of `==`, `!=` or `=~` inside `[[ ]]`. Quoted, it is matched as literal text, so text that must match literally inside a pattern stays quoted: `*"${needle}"*`. Words that must stay separate go in an array (bash-design-idioms Rule 22), never in a string expanded unquoted.
 
@@ -61,7 +61,7 @@ Choosing among several values is an `if`/`elif` ladder. `case` appears only wher
 
 ### 8. File Layout Under Section Banners (HIGH)
 
-A file opens with the shebang, the purpose line (Rule 20), a file-wide shellcheck directive if it has one (Rule 13) and, in an entry script, the option lines of bash-design-idioms Rule 7. The rest is divided by banner comments: a line of dashes exactly 120 columns wide, the title centred, closed with `#`. The sections come in this order, and a section with nothing in it is left out:
+A file opens with the shebang, the purpose line (Rule 20), a file-wide shellcheck directive if it has one (Rule 13) and, in an entry script, a Bash version check if it needs one (bash-design-idioms Rule 5) followed by the option lines of bash-design-idioms Rule 7. The rest is divided by banner comments, each exactly 120 columns wide: `# `, dashes, the title, dashes, ` #`, with the title centred and the extra dash on the right when they do not split evenly. The sections come in this order, and a section with nothing in it is left out:
 
 1. `Default Variables Definition` — values that depend on nothing else: the script's own location, literals.
 2. `Dependencies Definition` — the `source` lines.
@@ -134,7 +134,7 @@ Include another file with `source`, not `.`, by a path built from the script's o
 
 Scripts pass shellcheck. A construct shellcheck warns about but that is intended is silenced with `# shellcheck disable=SC<code>` on the line directly above the statement. A directive covers the whole command below it, so above a function or an `if` it silences the entire block: put it inside, above the one statement.
 
-A directive placed before the first command of a file is file-wide. In a library the first command is usually the first function, so a directive above that function silences the whole file. A file-wide directive is for a construct the whole file is built around, and sits directly under the purpose line; do not use one to quiet scattered warnings.
+A directive placed before the first command of a file is file-wide. In a library the first command is usually the first function, so a directive above that function silences the whole file. A file-wide directive is for a construct the whole file is built around — `SC2034` in a library whose constants are read only by the scripts that source it — and sits directly under the purpose line; do not use one to quiet scattered warnings.
 
 ### 14. Follow the File You Are Patching (HIGH)
 
@@ -152,11 +152,11 @@ A numeric comparison is written `(( … ))`, with the ordinary operators and no 
 
 A value that comes from an option, an argument or a file is checked with `[[ "${value}" =~ ^[0-9]+$ ]]` before it enters `(( ))`. Arithmetic evaluation expands what it is given, and a value such as `values[$(command)]` runs the command.
 
-Do not write `(( retry_count++ ))` as a statement of its own: `(( ))` reports failure whenever the expression evaluates to 0, and under `set -e` that stops the script.
+Do not write an arithmetic statement on a line of its own — `(( retry_count++ ))`, `(( remaining -= 1 ))`: `(( ))` reports failure whenever the expression evaluates to 0, and under `set -e` that stops the script.
 
 ### 17. Single Quotes for Literal Strings (MEDIUM)
 
-A string with nothing to expand is single-quoted; double quotes say an expansion is intended. That covers `printf` formats, whose values are passed as arguments (`printf '%s: %s\n' "${level}" "${message}"`), and here-document markers, where `<<'MARKER'` keeps the body literal.
+A string with nothing to expand is single-quoted; double quotes say an expansion is intended. That covers `printf` formats, whose values are passed as arguments (`printf '%s: %s\n' "${level}" "${message}"`), and here-document markers, where `<<'MARKER'` keeps the body literal. Option names, numbers and one-word arguments such as a log level (`log_message info`) stay bare.
 
 ### 18. Long Options for External Commands (MEDIUM)
 
