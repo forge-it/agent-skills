@@ -4,7 +4,7 @@ description: Defines code style conventions for Bash. Use whenever writing, revi
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.2"
+  version: "0.0.3"
 ---
 
 # Bash Code Style Skill
@@ -85,8 +85,8 @@ SCRIPT_DIRECTORY=$(dirname "${SCRIPT_PATH}")
 MAXIMUM_REPORT_AGE_IN_DAYS=30
 
 # --------------------------------------------- Dependencies Definition ---------------------------------------------- #
-# shellcheck source=SCRIPTDIR/shlib/common_utils.sh
-source "${SCRIPT_DIRECTORY}/shlib/common_utils.sh"
+# shellcheck source=SCRIPTDIR/shell_library/common_utilities.sh
+source "${SCRIPT_DIRECTORY}/shell_library/common_utilities.sh"
 
 # ---------------------------------------- Configuration Variables Definition ---------------------------------------- #
 REPORT_DIRECTORY="${REPORT_DIRECTORY:-${SCRIPT_DIRECTORY}/reports}"
@@ -149,6 +149,8 @@ A loop that waits for a command to succeed may be written `until command; do`. A
 ### 16. Arithmetic in Double Parentheses (HIGH)
 
 A numeric comparison is written `(( … ))`, with the ordinary operators and no `$` on plain variable names: `if (( retry_count >= MAXIMUM_RETRY_COUNT )); then`. A computed value is assigned with `$(( … ))`: `retry_count=$((retry_count + 1))`. Do not use `let` or `expr`.
+
+A value that comes from an option, an argument or a file is checked with `[[ "${value}" =~ ^[0-9]+$ ]]` before it enters `(( ))`. Arithmetic evaluation expands what it is given, and a value such as `values[$(command)]` runs the command.
 
 Do not write `(( retry_count++ ))` as a statement of its own: `(( ))` reports failure whenever the expression evaluates to 0, and under `set -e` that stops the script.
 
