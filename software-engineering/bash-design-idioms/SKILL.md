@@ -4,7 +4,7 @@ description: Defines design idioms for Bash. Use alongside bash-code-style whene
 license: MIT
 metadata:
   author: cristian.ciortea@syneto.eu
-  version: "0.0.6"
+  version: "0.0.7"
 ---
 
 # Bash Design Idioms Skill
@@ -37,7 +37,7 @@ Bash is for gluing commands together, and for anything that must change the stat
 
 ### 5. Know Which Bash the Script Runs On (HIGH)
 
-Associative arrays, `mapfile`, `${name,,}` and `${name^^}` need Bash 4, `printf '%(…)T'` needs 4.2, and `inherit_errexit`, `mapfile -d` and expanding an empty array under `set -u` need 4.4. The Bash that macOS ships is 3.2. A script that must run there either stays within 3.2 — leaving out those features, the `shopt` line of Rule 7 included — or checks `BASH_VERSINFO` above its option lines and stops with a message naming the version it needs, printed with `printf` to stderr because no library is sourced yet.
+Associative arrays, `mapfile`, `${name,,}` and `${name^^}` need Bash 4, `printf '%(…)T'` needs 4.2, and `inherit_errexit`, `mapfile -d`, `wait "$!"` on a `<( )` and expanding an empty array under `set -u` need 4.4. The Bash that macOS ships is 3.2. A script that must run there either stays within 3.2 — leaving out those features, the `shopt` line of Rule 7 included — or checks `BASH_VERSINFO` above its option lines and stops with a message naming the version it needs, printed with `printf` to stderr because no library is sourced yet.
 
 ### 6. Branch per Platform on uname (MEDIUM)
 
@@ -49,9 +49,9 @@ An entry script sets `set -e`, `set -u`, `set -o pipefail` and `shopt -s inherit
 
 `set -e` is switched off inside anything run as a condition — after `if`, `while`, `until` or `!`, or on the left of `&&` or `||` — and that reaches into the functions and the `$( )` called there, `inherit_errexit` or not. A function called as `if ! run_the_tests; then` runs to its last command whatever failed on the way. So a function that can be called that way, in an entry script or in a library, checks the commands whose failure matters itself (`build_the_image || return 1`) and reports failure with `return`.
 
-A command that is allowed to fail says so. When the script reacts with more than keeping the status (Rule 8), that is an `if ! command; then` block. When nothing does, it is `|| true` with a comment above giving the reason the failure is harmless — `grep --count` exits 1 when nothing matches.
+A command that is allowed to fail says so. When the script reacts with more than keeping the status (Rule 8), that is an `if ! command; then` block. When nothing should happen, it is `|| true` with a comment above giving the reason the failure is harmless — `grep --count` exits 1 when nothing matches.
 
-A sourced library never sets shell options: they would change the caller's shell. A library function never ends the script — no `exit` outside a `( … )` subshell (Rule 21) — because the entry script decides whether to stop.
+A sourced library never sets shell options: they would change the caller's shell. A library function never ends the script — no `exit` outside a `( … )` subshell (Rule 21) — because the entry script decides whether to stop. The `:?` guard of Rule 14 is the one exception.
 
 ### 8. Test the Command, Not `$?` (HIGH)
 
@@ -65,11 +65,11 @@ A command substitution is assigned to a variable on a line of its own before the
 
 ### 10. No grep --quiet at the End of a pipefail Pipeline (HIGH)
 
-Under `pipefail`, a pipeline does not end in `grep --quiet`: `grep` stops reading at the first match, a command still writing to it is killed by the closed pipe, and the match is reported as a failure. It happens only when the output is long enough, so a small test passes. Capture the output first (Rule 9) and feed `grep` with a here-string: `grep --quiet "${pattern}" <<< "${output}"`.
+Under `pipefail`, a pipeline does not end in `grep --quiet`: `grep` stops reading at the first match, a command still writing to it is killed by the closed pipe, and the match is reported as a failure. It happens only when the output is long enough, so a small test passes. The same holds for any last stage that stops reading early, `head` above all. Capture the output first (Rule 9) and feed the last stage with a here-string: `grep --quiet "${pattern}" <<< "${output}"`.
 
 ### 11. Log Through One Leveled Helper (HIGH)
 
-Status and error messages go through a logging helper that takes a level and a message — `log_message info 'Installing dependencies...'` — and stamps each line with the UTC time in ISO-8601 and the level. The helper writes to stderr, formats with `printf` using a single-quoted format and the message passed as an argument, never inside the format, and emits colour codes only when stderr is a terminal (`[[ -t 2 ]]`).
+Status and error messages go through a logging helper that takes a level (`debug`, `info`, `warning`, `error`) and a message — `log_message info 'Installing dependencies...'` — and prints `<timestamp> [<level>] <message>`, the timestamp being the UTC time in ISO-8601. The helper writes to stderr, formats with `printf` using a single-quoted format and the message passed as an argument, never inside the format, and emits colour codes only when stderr is a terminal (`[[ -t 2 ]]`).
 
 When the project already has an output helper, use it, and do not add a second one beside it.
 
@@ -77,7 +77,7 @@ When the project already has an output helper, use it, and do not add a second o
 
 When a check fails, the message says what was expected, gives the exact command that produced the result so it can be run again by hand, and shows what was found instead: the keys that were present, the first characters of the output. Values inside a message are delimited (`Cannot enter '${directory}'`), so an empty value shows as `''` instead of vanishing.
 
-When a function is called with the wrong arguments, it prints its usage line, an example call, and the arguments it received.
+A function that validates its arguments reports a wrong call by printing its usage line, an example call, and the arguments it received. Validation is not required of every function: under `set -u` a missing argument already stops the script.
 
 A command's stderr is discarded with `2>/dev/null` only where the script reports that failure itself. Discarded as a habit, it hides the one message that explains what went wrong.
 
@@ -87,7 +87,7 @@ A function whose every line belongs on stderr carries a single `>&2` after its c
 
 ### 14. Required and Optional Values Through Parameter Expansion (CRITICAL)
 
-A required environment variable is read through `${NAME:?message}`, which stops the script with that message when the value is unset or empty: `BACKUP_DIRECTORY="${BACKUP_DIRECTORY:?Set BACKUP_DIRECTORY to the backup location}"`. A path handed to a recursive `rm` is expanded the same way — `rm --recursive --force "${BUILD_DIRECTORY:?}/output"` — so an empty variable stops the script instead of deleting from `/`.
+A required environment variable is read through `${NAME:?message}`, which stops the script with that message when the value is unset or empty: `BACKUP_DIRECTORY="${BACKUP_DIRECTORY:?Set BACKUP_DIRECTORY to the backup location}"`. A path handed to a recursive `rm` is expanded the same way — `rm --recursive --force "${BUILD_DIRECTORY:?}/output"` — so an empty variable stops the script instead of deleting from `/`. In a script that takes options, the required-variable line sits under `Main` after option parsing, so `-h` works without the variable.
 
 An optional value gets its default where it is copied into its named variable: `local report_count="${1:-10}"`. Under `set -u`, a parameter that may be absent is always read with a default, `"${1:-}"`.
 
@@ -157,7 +157,7 @@ A script finds its neighbours from its own location, never from the caller's wor
 
 ### 19. Temporary Files Are Removed by an EXIT Trap (HIGH)
 
-Temporary files and directories are created with `mktemp` and removed by a cleanup function registered once: `trap remove_temporary_files EXIT`. The cleanup function removes only what exists: it tests each path with a default (`[[ -d "${TEMPORARY_DIRECTORY:-}" ]]`), because under `set -u` the trap can fire before the path is assigned, and the `rm` inside keeps the `:?` of Rule 14. Where a command only needs a file to read, give it `<(command)` and create no file at all.
+Temporary files and directories are created with `mktemp` and removed by a cleanup function registered once: `trap remove_temporary_files EXIT`. The cleanup function removes only what exists: it tests each path with a default (`[[ -d "${TEMPORARY_DIRECTORY:-}" ]]`), because under `set -u` the trap can fire before the path is assigned, and the `rm` inside keeps the `:?` of Rule 14. The trap cannot see a function's `local`, so a function that creates a temporary file of its own (Rule 20) removes it on its failure path before it returns. Where a command only needs a file to read, give it `<(command)` and create no file at all.
 
 Cleanup is trapped on `EXIT` alone. Bash runs the EXIT trap on a normal exit, on a failure under `set -e`, and when the script is interrupted or terminated. Adding `INT` or `TERM` to the list runs the cleanup twice, and in a script without `set -e` it lets the script carry on after Ctrl+C with its files already removed.
 
@@ -175,6 +175,8 @@ Commands that must run in another directory go in a `( … )` subshell whose fir
 
 A list is an array, expanded as `"${array[@]}"`: file names, the paths `find` prints (`mapfile -d '' -t report_files < <(find … -print0)`), the arguments of a command being built up (`curl_arguments+=(--silent)`, then `curl "${curl_arguments[@]}"`). Never keep a list in a space-separated string, and never build a command line in a string to expand unquoted: an element with a space in it splits in two.
 
+A function that returns a list prints one element per line. The caller captures the output (Rule 9) and, when it is not empty, loads it with `mapfile -t report_files <<< "${output}"`.
+
 ### 23. Array Membership Through a Loop Helper (HIGH)
 
 Whether a value is in an array is answered by a helper that walks the elements and compares each one: `if is_in_array "${model}" "${SUPPORTED_MODELS[@]}"; then`. Do not join the array into a string and match against it: `[[ " ${SUPPORTED_MODELS[*]} " =~ " ${model} " ]]` reports `five` as a member of `('five by five')`, and stops working in any function that changed `IFS`.
@@ -183,7 +185,7 @@ Whether a value is in an array is answered by a helper that walks the elements a
 
 A loop that sets variables the script reads afterwards takes its input by redirection: `done < "${file}"` for a file, `done < <(command)` for a command's output. Every stage of a pipeline runs in a subshell, so in `command | while read …` whatever the loop assigned is gone when it ends, with no error. Never loop over `$(command)` either: `for line in $(cat "${file}")` walks words, not lines.
 
-The status of a command inside `<( )` is never seen, by `set -e` or by `pipefail`, here or in a `mapfile` (Rule 22). When its failure matters and the output is lines, capture the output first (Rule 9) and feed the loop or the `mapfile` from the variable (Rule 31), skipping it when the variable is empty: a here-string of an empty value still delivers one empty line. Null-delimited output cannot be captured this way, because a command substitution drops the null bytes.
+The status of a command inside `<( )` is never seen, by `set -e` or by `pipefail`, here or in a `mapfile` (Rule 22). When its failure matters and the output is lines, capture the output first (Rule 9) and feed the loop or the `mapfile` from the variable (Rule 31), skipping it when the variable is empty, which leaves the array empty: a here-string of an empty value still delivers one empty line. Null-delimited output cannot be captured this way, because a command substitution drops the null bytes; there the status is read on the next line, where `wait "$!"` returns it.
 
 ### 25. Read Lines With the Safe read Form (HIGH)
 
@@ -191,15 +193,15 @@ A file is read line by line with `while IFS='' read -r line || [[ -n "${line}" ]
 
 ### 26. Glob Loops Skip the No-Match Case (HIGH)
 
-A `for` loop over a glob starts with an `if [[ ! -e "${script_file}" ]]` block that `continue`s. A pattern that matches nothing is handed to the loop as the literal pattern, and the body would run once on a file that does not exist.
+A `for` loop over a glob starts with an `if [[ ! -e "${script_file}" ]]` block that `continue`s. A pattern that matches nothing is handed to the loop as the literal pattern, and the body would run once on a file that does not exist. An array filled from a glob gets the same check on its first element, and is emptied when the check fails. `nullglob` is not set: it turns a command whose glob matched nothing into the bare command.
 
 ### 27. Globs Start With a Path (HIGH)
 
-A glob handed to a command starts with a path — `rm ./*.tmp`, `for report_file in "${REPORT_DIRECTORY}"/*.txt` — so a file named `-rf` is never read as an option.
+A glob handed to a command starts with a path — `rm --force ./*.tmp`, `for report_file in "${REPORT_DIRECTORY}"/*.txt` — so a file named `-rf` is never read as an option.
 
 ### 28. Null-Delimit find Into xargs (HIGH)
 
-When `find` can do the work itself (`-delete`), let it, and try the expression with `-print` first. `find` output piped into `xargs` is always null-delimited: `find … -print0 | xargs --null …`. Without it, a space or a newline in a file name splits one path into several arguments.
+When `find` can do the work itself (`-delete`), let it, and try the expression with `-print` first. `find` output piped into `xargs` is always null-delimited: `find … -print0 | xargs --null --no-run-if-empty …`. Without the null delimiter, a space or a newline in a file name splits one path into several arguments; without `--no-run-if-empty`, `xargs` runs the command once with no arguments when `find` matches nothing.
 
 ### 29. Change IFS for One Command or One Function Only (HIGH)
 
