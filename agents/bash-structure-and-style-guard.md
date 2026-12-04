@@ -122,7 +122,7 @@ Rule 14 applies and R2 is not raised.
   a changed line that matches them is not a finding. A changed line that mixes
   a second style into the file *is* a Rule 14 finding. A finding **with** a
   FAILURE line stands however the rest of the file is written: copying an
-  unquoted `rm -rf` from the line above does not make it safe.
+  unquoted recursive `rm` from the line above does not make it safe.
 - **File-level rules on a renamed or edited file** (shebang, purpose line, the
   bash-design-idioms R7 option lines, bash-code-style R8 layout, R13's file-wide
   directives) are in scope only when the change touched those lines.
@@ -165,13 +165,13 @@ no failure can be named, file it under the style rule instead, with no
 - bash-design-idioms **R2, R8, R9, R10, R14, R19, R20, R21, R22–R29, R31** —
   the part whose text says what breaks: R2's `echo` swallowing a value, stray
   stdout corrupting a result or `exit` lost in a subshell, not a result handed
-  back through a global; R14's unset value or empty `rm -rf` path, not a
+  back through a global; R14's unset value or empty recursive `rm` path, not a
   missing default on an optional value that is never unset under `set -u`.
 
 Rule 10 needs `pipefail` in force where the pipeline runs. In an entry script,
 check that it sets it; in a library, assume it — R7 requires it of every entry
 script that sources one — and confirm against a sourcing script when one is
-easy to find. Rule 9 needs a substitution that can fail; Rule 14's `rm -rf` case
+easy to find. Rule 9 needs a substitution that can fail; Rule 14's recursive `rm` case
 needs a variable that can be empty.
 
 ## Step 4 — Code-style lens (bash-code-style)
